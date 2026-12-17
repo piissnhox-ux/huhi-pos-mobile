@@ -1,0 +1,21 @@
+name: HuhiBep
+options:
+  bundleIdPrefix: com.huhi
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  HuhiBep:
+    type: application
+    platform: iOS
+    sources:
+      - path: HuhiBep
+    resources:
+      - path: HuhiBep/codon.wav
+      - path: HuhiBep/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.huhi.bep
+        INFOPLIST_FILE: HuhiBep/Info.plist
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
