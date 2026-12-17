@@ -31,16 +31,21 @@ jobs:
           from pathlib import Path
           import re
 
-          # 1. Patch settings.gradle / settings.gradle.kts for google-services plugin
+          # 1. Patch settings.gradle / settings.gradle.kts for Kotlin 2.2.20 + google-services plugin
           for name in ("android/settings.gradle.kts", "android/settings.gradle"):
               p = Path(name)
               if p.exists():
                   txt = p.read_text()
+                  txt = re.sub(
+                      r'(org\.jetbrains\.kotlin\.android["\']?\s*\)?\s*version\s*["\'])[^"\']+(["\'])',
+                      r'\g<1>2.2.20\g<2>',
+                      txt,
+                  )
                   if "com.google.gms.google-services" not in txt:
                       if name.endswith(".kts"):
                           txt = txt.replace(
                               'id("org.jetbrains.kotlin.android")',
-                              'id("org.jetbrains.kotlin.android") version "2.1.0" apply false\n    id("com.google.gms.google-services") version "4.4.2" apply false'
+                              'id("org.jetbrains.kotlin.android") version "2.2.20" apply false\n    id("com.google.gms.google-services") version "4.4.2" apply false'
                           ) if 'id("org.jetbrains.kotlin.android") version' not in txt else re.sub(
                               r'(id\("org\.jetbrains\.kotlin\.android"\).*?\n)',
                               r'\1    id("com.google.gms.google-services") version "4.4.2" apply false\n',
@@ -54,7 +59,7 @@ jobs:
                               txt,
                               count=1
                           )
-                      p.write_text(txt)
+                  p.write_text(txt)
 
           # 2. Patch android/app/build.gradle.kts or build.gradle
           kts = Path("android/app/build.gradle.kts")
