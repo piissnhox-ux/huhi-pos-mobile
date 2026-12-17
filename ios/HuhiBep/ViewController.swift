@@ -5,6 +5,8 @@ import UserNotifications
 
 class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     private var webView: WKWebView!
+    private var popupWebView: WKWebView?
+    private var popupCloseBtn: UIButton?
     private var audioPlayer: AVAudioPlayer?
 
     override func viewDidLoad() {
@@ -17,6 +19,7 @@ class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDele
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
         config.userContentController.add(self, name: "huhiOrder")
 
         webView = WKWebView(frame: .zero, configuration: config)
@@ -61,10 +64,51 @@ class ViewController: UIViewController, WKScriptMessageHandler, WKNavigationDele
         UNUserNotificationCenter.current().add(req)
     }
 
+    // Properly host Google Sign-In popup in a child WKWebView so window.opener works
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if navigationAction.targetFrame == nil {
-            webView.load(navigationAction.request)
+        closePopup()
+        let popup = WKWebView(frame: .zero, configuration: configuration)
+        popup.translatesAutoresizingMaskIntoConstraints = false
+        popup.uiDelegate = self
+        popup.navigationDelegate = self
+        popup.customUserAgent = webView.customUserAgent
+        view.addSubview(popup)
+
+        let closeBtn = UIButton(type: .system)
+        closeBtn.translatesAutoresizingMaskIntoConstraints = false
+        closeBtn.setTitle("✕ Đóng", for: .normal)
+        closeBtn.setTitleColor(.white, for: .normal)
+        closeBtn.backgroundColor = UIColor(red: 15/255, green: 23/255, blue: 42/255, alpha: 0.9)
+        closeBtn.layer.cornerRadius = 14
+        closeBtn.titleLabel?.font = .boldSystemFont(ofSize: 13)
+        closeBtn.contentEdgeInsets = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
+        closeBtn.addTarget(self, action: #selector(closePopup), for: .touchUpInside)
+        view.addSubview(closeBtn)
+
+        NSLayoutConstraint.activate([
+            popup.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            popup.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            popup.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            popup.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            closeBtn.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            closeBtn.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -12),
+        ])
+
+        popupWebView = popup
+        popupCloseBtn = closeBtn
+        return popup
+    }
+
+    func webViewDidClose(_ webView: WKWebView) {
+        if webView == popupWebView {
+            closePopup()
         }
-        return nil
+    }
+
+    @objc private func closePopup() {
+        popupWebView?.removeFromSuperview()
+        popupCloseBtn?.removeFromSuperview()
+        popupWebView = nil
+        popupCloseBtn = nil
     }
 }
