@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "1062932761853",
+    "project_id": "huhi-pos",
+    "storage_bucket": "huhi-pos.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1062932761853:android:9f170e882a2025d37c0294",
+        "android_client_info": {
+          "package_name": "com.huhi.bep"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1062932761853-3k9vpqdlhs4ginvdafq6k92hc1ebgm28.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC1saOMKeksXZ4_2nQKIoU65JgrGPfIIeY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1062932761853-3k9vpqdlhs4ginvdafq6k92hc1ebgm28.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "1062932761853-aeitdlqkhvdgnbgisg1f1oimhi67r56c.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.huhi.bep"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,47 +1,204 @@
-name: Build HUHI Bếp (APK + IPA)
+name: Build HUHI Bếp Native (Android APK & iOS IPA)
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build-android:
+    name: Build Android APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: 'temurin'
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+
+      - uses: subosito/flutter-action@v2
         with:
-          gradle-version: '8.10.2'
-      - name: Build Android APK
-        working-directory: android
-        run: gradle assembleDebug --no-daemon
-      - name: Upload HUHI-Bep.apk
+          flutter-version: '3.29.3'
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Android project & patch Gradle/Manifest
+        working-directory: flutter_app
+        run: |
+          flutter create --org com.huhi --project-name huhi_bep --platforms=android .
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          # 1. Patch settings.gradle / settings.gradle.kts for google-services plugin
+          for name in ("android/settings.gradle.kts", "android/settings.gradle"):
+              p = Path(name)
+              if p.exists():
+                  txt = p.read_text()
+                  if "com.google.gms.google-services" not in txt:
+                      if name.endswith(".kts"):
+                          txt = txt.replace(
+                              'id("org.jetbrains.kotlin.android")',
+                              'id("org.jetbrains.kotlin.android") version "2.1.0" apply false\n    id("com.google.gms.google-services") version "4.4.2" apply false'
+                          ) if 'id("org.jetbrains.kotlin.android") version' not in txt else re.sub(
+                              r'(id\("org\.jetbrains\.kotlin\.android"\).*?\n)',
+                              r'\1    id("com.google.gms.google-services") version "4.4.2" apply false\n',
+                              txt,
+                              count=1
+                          )
+                      else:
+                          txt = re.sub(
+                              r'(id\s+"org\.jetbrains\.kotlin\.android".*?\n)',
+                              r'\1    id "com.google.gms.google-services" version "4.4.2" apply false\n',
+                              txt,
+                              count=1
+                          )
+                      p.write_text(txt)
+
+          # 2. Patch android/app/build.gradle.kts or build.gradle
+          kts = Path("android/app/build.gradle.kts")
+          grv = Path("android/app/build.gradle")
+          if kts.exists():
+              txt = kts.read_text()
+              if "com.google.gms.google-services" not in txt:
+                  txt = txt.replace(
+                      'id("dev.flutter.flutter-gradle-plugin")',
+                      'id("dev.flutter.flutter-gradle-plugin")\n    id("com.google.gms.google-services")'
+                  )
+              txt = re.sub(r'minSdk\s*=\s*\S+', 'minSdk = 24', txt)
+              if "isCoreLibraryDesugaringEnabled" not in txt:
+                  txt = txt.replace(
+                      'compileOptions {',
+                      'compileOptions {\n        isCoreLibraryDesugaringEnabled = true'
+                  )
+              if "multiDexEnabled" not in txt:
+                  txt = txt.replace(
+                      'minSdk = 24',
+                      'minSdk = 24\n        multiDexEnabled = true'
+                  )
+              if "desugar_jdk_libs" not in txt:
+                  txt += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+              kts.write_text(txt)
+          elif grv.exists():
+              txt = grv.read_text()
+              if "com.google.gms.google-services" not in txt:
+                  txt = txt.replace(
+                      'id "dev.flutter.flutter-gradle-plugin"',
+                      'id "dev.flutter.flutter-gradle-plugin"\n    id "com.google.gms.google-services"'
+                  )
+              txt = re.sub(r'minSdk\s*=?\s*\S+', 'minSdk = 24', txt)
+              if "coreLibraryDesugaringEnabled" not in txt:
+                  txt = txt.replace(
+                      'compileOptions {',
+                      'compileOptions {\n        coreLibraryDesugaringEnabled true'
+                  )
+              if "multiDexEnabled" not in txt:
+                  txt = txt.replace(
+                      'minSdk = 24',
+                      'minSdk = 24\n        multiDexEnabled true'
+                  )
+              if "desugar_jdk_libs" not in txt:
+                  txt += '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}\n'
+              grv.write_text(txt)
+
+          # 3. Patch AndroidManifest.xml
+          mf = Path("android/app/src/main/AndroidManifest.xml")
+          if mf.exists():
+              mtxt = mf.read_text()
+              perms = []
+              if "android.permission.INTERNET" not in mtxt:
+                  perms.append('<uses-permission android:name="android.permission.INTERNET"/>')
+              if "android.permission.POST_NOTIFICATIONS" not in mtxt:
+                  perms.append('<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>')
+              if perms:
+                  mtxt = mtxt.replace("<application", "\n    ".join(perms) + "\n    <application", 1)
+              mtxt = re.sub(r'android:label="[^"]*"', 'android:label="HUHI Bếp"', mtxt, count=1)
+              mf.write_text(mtxt)
+          PY
+
+      - name: Get packages & generate icons
+        working-directory: flutter_app
+        run: |
+          flutter pub get
+          dart run flutter_launcher_icons
+
+      - name: Build release APK
+        working-directory: flutter_app
+        run: flutter build apk --release
+
+      - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: HUHI-Bep-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
 
   build-ios:
+    name: Build iOS IPA (unsigned for AltStore/SideStore/Sideloadly)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate Xcode project and build unsigned IPA
-        working-directory: ios
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.29.3'
+          channel: 'stable'
+          cache: true
+
+      - name: Generate iOS project & patch Podfile/Info.plist
+        working-directory: flutter_app
         run: |
-          xcodegen generate
-          xcodebuild -project HuhiBep.xcodeproj -scheme HuhiBep -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          flutter create --org com.huhi --project-name huhi_bep --platforms=ios .
+          python3 - <<'PY'
+          from pathlib import Path
+          import plistlib, re
+
+          # 1. Podfile platform :ios, '15.0'
+          pf = Path("ios/Podfile")
+          if pf.exists():
+              ptxt = pf.read_text()
+              ptxt = re.sub(r"#?\s*platform :ios,\s*'[^']*'", "platform :ios, '15.0'", ptxt, count=1)
+              pf.write_text(ptxt)
+
+          # 2. Info.plist: display name, background audio, REVERSED_CLIENT_ID URL scheme
+          ip = Path("ios/Runner/Info.plist")
+          if ip.exists():
+              with ip.open("rb") as f:
+                  pl = plistlib.load(f)
+              pl["CFBundleDisplayName"] = "HUHI Bếp"
+              pl["UIBackgroundModes"] = list(dict.fromkeys(pl.get("UIBackgroundModes", []) + ["audio"]))
+              url_types = pl.get("CFBundleURLTypes", [])
+              rev_id = "com.googleusercontent.apps.1062932761853-aeitdlqkhvdgnbgisg1f1oimhi67r56c"
+              has_rev = any(rev_id in ut.get("CFBundleURLSchemes", []) for ut in url_types if isinstance(ut, dict))
+              if not has_rev:
+                  url_types.append({
+                      "CFBundleTypeRole": "Editor",
+                      "CFBundleURLSchemes": [rev_id],
+                  })
+              pl["CFBundleURLTypes"] = url_types
+              with ip.open("wb") as f:
+                  plistlib.dump(pl, f)
+          PY
+
+      - name: Get packages & generate icons
+        working-directory: flutter_app
+        run: |
+          flutter pub get
+          dart run flutter_launcher_icons
+
+      - name: Build unsigned iOS Runner.app
+        working-directory: flutter_app
+        run: flutter build ios --release --no-codesign
+
+      - name: Package IPA
+        working-directory: flutter_app
+        run: |
           mkdir -p Payload
-          cp -r build/Build/Products/Release-iphoneos/HuhiBep.app Payload/
+          cp -r build/ios/iphoneos/Runner.app Payload/
           zip -r HUHI-Bep.ipa Payload
-      - name: Upload HUHI-Bep.ipa
+
+      - name: Upload iOS IPA
         uses: actions/upload-artifact@v4
         with:
           name: HUHI-Bep-iOS-IPA
-          path: ios/HUHI-Bep.ipa
+          path: flutter_app/HUHI-Bep.ipa
