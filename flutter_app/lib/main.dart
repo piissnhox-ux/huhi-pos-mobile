@@ -4,6 +4,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -18,22 +19,50 @@ const List<String> kStaffEmails = [
 
 final FlutterLocalNotificationsPlugin kNotif = FlutterLocalNotificationsPlugin();
 
+FirebaseOptions get _firebaseOptions {
+  if (defaultTargetPlatform == TargetPlatform.iOS) {
+    return const FirebaseOptions(
+      apiKey: 'AIzaSyCd1pKOcmnUoMqJ65TM1Jonsaj9cnBHKUE',
+      appId: '1:1062932761853:ios:2a078c9bd1e482b07c0294',
+      messagingSenderId: '1062932761853',
+      projectId: 'huhi-pos',
+      storageBucket: 'huhi-pos.firebasestorage.app',
+      iosClientId: '1062932761853-aeitdlqkhvdgnbgisg1f1oimhi67r56c.apps.googleusercontent.com',
+      iosBundleId: 'com.huhi.bep',
+    );
+  }
+  return const FirebaseOptions(
+    apiKey: 'AIzaSyC1saOMKeksXZ4_2nQKIoU65JgrGPfIIeY',
+    appId: '1:1062932761853:android:9f170e882a2025d37c0294',
+    messagingSenderId: '1062932761853',
+    projectId: 'huhi-pos',
+    storageBucket: 'huhi-pos.firebasestorage.app',
+  );
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  String? initError;
+  try {
+    await Firebase.initializeApp(options: _firebaseOptions);
+  } catch (e) {
+    initError = 'Lỗi khởi tạo Firebase: $e';
+  }
 
-  const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
-  const iosInit = DarwinInitializationSettings(
-    requestAlertPermission: true,
-    requestSoundPermission: true,
-    requestBadgePermission: true,
-  );
-  await kNotif.initialize(const InitializationSettings(android: androidInit, iOS: iosInit));
-  await kNotif
-      .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
-      ?.requestNotificationsPermission();
+  try {
+    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const iosInit = DarwinInitializationSettings(
+      requestAlertPermission: true,
+      requestSoundPermission: true,
+      requestBadgePermission: true,
+    );
+    await kNotif.initialize(const InitializationSettings(android: androidInit, iOS: iosInit));
+    await kNotif
+        .resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()
+        ?.requestNotificationsPermission();
+  } catch (_) {}
 
-  runApp(const HuhiBepApp());
+  runApp(HuhiBepApp(initError: initError));
 }
 
 String fmtVnd(num amount) => '${NumberFormat('#,###', 'vi_VN').format(amount)} đ';
@@ -56,7 +85,8 @@ String vietQrUrl(int amount, String orderCode) {
 }
 
 class HuhiBepApp extends StatelessWidget {
-  const HuhiBepApp({super.key});
+  final String? initError;
+  const HuhiBepApp({super.key, this.initError});
 
   @override
   Widget build(BuildContext context) {
@@ -68,7 +98,16 @@ class HuhiBepApp extends StatelessWidget {
         useMaterial3: true,
         scaffoldBackgroundColor: const Color(0xFFF1F5F9),
       ),
-      home: StreamBuilder<User?>(
+      home: initError != null
+          ? Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(initError!, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                ),
+              ),
+            )
+          : StreamBuilder<User?>(
         stream: FirebaseAuth.instance.authStateChanges(),
         builder: (context, snap) {
           if (snap.connectionState == ConnectionState.waiting) {

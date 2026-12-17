@@ -202,6 +202,7 @@ jobs:
         run: |
           mkdir -p Payload
           cp -r build/ios/iphoneos/Runner.app Payload/
+          cp ios/Runner/GoogleService-Info.plist Payload/Runner.app/GoogleService-Info.plist
           zip -r HUHI-Bep.ipa Payload
 
       - name: Upload iOS IPA
