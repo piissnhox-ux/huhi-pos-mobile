@@ -26,7 +26,7 @@ jobs:
       - name: Generate Android project & patch Gradle/Manifest
         working-directory: flutter_app
         run: |
-          flutter create --org com.huhi --project-name huhi_bep --platforms=android .
+          flutter create --org com.huhi --project-name huhi_bep --platforms=android,ios .
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -148,7 +148,7 @@ jobs:
       - name: Generate iOS project & patch Podfile/Info.plist
         working-directory: flutter_app
         run: |
-          flutter create --org com.huhi --project-name huhi_bep --platforms=ios .
+          flutter create --org com.huhi --project-name huhi_bep --platforms=android,ios .
           python3 - <<'PY'
           from pathlib import Path
           import plistlib, re
