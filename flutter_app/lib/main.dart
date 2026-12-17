@@ -210,6 +210,7 @@ class _HomePageState extends State<HomePage> {
   final Set<String> _seenOrders = {};
   final Set<String> _paidOrders = {};
   final Set<String> _seenBank = {};
+  final Set<String> _dismissedBank = {};
   bool _firstOrders = true;
   bool _firstBank = true;
 
@@ -293,7 +294,7 @@ class _HomePageState extends State<HomePage> {
       int newAmt = 0;
       for (final d in snap.docs) {
         final data = {'id': d.id, ...d.data()};
-        if (data['acknowledged'] != true) {
+        if (data['acknowledged'] != true && !_dismissedBank.contains(d.id)) {
           evs.add(data);
           if (!_firstBank && !_seenBank.contains(d.id)) {
             newAmt = (data['amount'] as num? ?? 0).toInt();
@@ -412,11 +413,6 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Nghe thử CÓ ĐƠN!',
-            icon: const Icon(Icons.music_note),
-            onPressed: _playCoDon,
-          ),
-          IconButton(
             tooltip: _soundOn ? 'Đang bật chuông' : 'Đang tắt chuông',
             icon: Icon(_soundOn ? Icons.notifications_active : Icons.notifications_off,
                 color: _soundOn ? const Color(0xFF4ADE80) : Colors.grey),
@@ -461,8 +457,38 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _dismissBankEvent(String id, {String? matchedOrderId}) async {
+    setState(() {
+      _dismissedBank.add(id);
+      _bankEvents.removeWhere((e) => e['id'] == id);
+    });
+    try {
+      final data = <String, dynamic>{'acknowledged': true};
+      if (matchedOrderId != null) data['matchedOrderId'] = matchedOrderId;
+      await FirebaseFirestore.instance.collection('bank_events').doc(id).update(data);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi cập nhật: $e')));
+      }
+    }
+  }
+
+  Future<void> _dismissAllBankEvents() async {
+    final ids = _bankEvents.map((e) => e['id'] as String).toList();
+    setState(() {
+      _dismissedBank.addAll(ids);
+      _bankEvents.clear();
+    });
+    for (final id in ids) {
+      try {
+        await FirebaseFirestore.instance.collection('bank_events').doc(id).update({'acknowledged': true});
+      } catch (_) {}
+    }
+  }
+
   Widget _buildBankBanner(Map<String, dynamic> ev) {
     final amt = (ev['amount'] as num? ?? 0).toInt();
+    final extraCount = _bankEvents.length - 1;
     final candidate = _orders.cast<Map<String, dynamic>?>().firstWhere(
           (o) => o!['paymentMethod'] == 'vietqr' && o['paymentStatus'] != 'paid' && o['totalAmount'] == amt && o['status'] != 'cancelled',
           orElse: () => null,
@@ -480,7 +506,10 @@ class _HomePageState extends State<HomePage> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('💰 MB Bank vừa nhận +${fmtVnd(amt)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF166534))),
+              Text(
+                '💰 MB Bank vừa nhận +${fmtVnd(amt)}${extraCount > 0 ? ' (+$extraCount tin)' : ''}',
+                style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF166534)),
+              ),
               Text('ND: ${ev['content'] ?? ''}', style: const TextStyle(fontSize: 12, color: Color(0xFF14532D))),
             ],
           ),
@@ -491,16 +520,25 @@ class _HomePageState extends State<HomePage> {
                 FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
                   onPressed: () async {
-                    await FirebaseFirestore.instance.collection('orders').doc(candidate['id']).update({'paymentStatus': 'paid'});
-                    await FirebaseFirestore.instance.collection('bank_events').doc(ev['id']).update({'acknowledged': true, 'matchedOrderId': candidate['id']});
+                    final evId = ev['id'] as String;
+                    final ordId = candidate['id'] as String;
+                    await _dismissBankEvent(evId, matchedOrderId: ordId);
+                    await FirebaseFirestore.instance.collection('orders').doc(ordId).update({'paymentStatus': 'paid'});
                   },
                   child: Text('Gắn #${candidate['orderCode']}'),
                 ),
               const SizedBox(width: 6),
               OutlinedButton(
-                onPressed: () => FirebaseFirestore.instance.collection('bank_events').doc(ev['id']).update({'acknowledged': true}),
+                onPressed: () => _dismissBankEvent(ev['id'] as String),
                 child: const Text('Đã xem'),
               ),
+              if (extraCount > 0) ...[
+                const SizedBox(width: 6),
+                TextButton(
+                  onPressed: _dismissAllBankEvents,
+                  child: const Text('Tắt hết'),
+                ),
+              ],
             ],
           ),
         ],
