@@ -61,6 +61,7 @@ jobs:
           grv = Path("android/app/build.gradle")
           if kts.exists():
               txt = kts.read_text()
+              txt = txt.replace('com.huhi.huhi_bep', 'com.huhi.bep')
               if "com.google.gms.google-services" not in txt:
                   txt = txt.replace(
                       'id("dev.flutter.flutter-gradle-plugin")',
@@ -82,6 +83,7 @@ jobs:
               kts.write_text(txt)
           elif grv.exists():
               txt = grv.read_text()
+              txt = txt.replace('com.huhi.huhi_bep', 'com.huhi.bep')
               if "com.google.gms.google-services" not in txt:
                   txt = txt.replace(
                       'id "dev.flutter.flutter-gradle-plugin"',
@@ -178,6 +180,11 @@ jobs:
               pl["CFBundleURLTypes"] = url_types
               with ip.open("wb") as f:
                   plistlib.dump(pl, f)
+
+          # 3. Ensure Xcode bundle identifier matches GoogleService-Info.plist (com.huhi.bep)
+          pbx = Path("ios/Runner.xcodeproj/project.pbxproj")
+          if pbx.exists():
+              pbx.write_text(pbx.read_text().replace("com.huhi.huhiBep", "com.huhi.bep"))
           PY
 
       - name: Get packages & generate icons
