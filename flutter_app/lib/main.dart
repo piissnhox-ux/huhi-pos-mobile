@@ -205,6 +205,7 @@ class _HomePageState extends State<HomePage> {
 
   List<Map<String, dynamic>> _orders = [];
   List<Map<String, dynamic>> _bankEvents = [];
+  List<Map<String, dynamic>> _allBankEvents = [];
   Map<String, Map<String, dynamic>> _menuOverrides = {};
 
   final Set<String> _seenOrders = {};
@@ -290,23 +291,42 @@ class _HomePageState extends State<HomePage> {
         .where('dayKey', isEqualTo: day)
         .snapshots()
         .listen((snap) {
-      final evs = <Map<String, dynamic>>[];
+      final allEvs = <Map<String, dynamic>>[];
+      final unreadEvs = <Map<String, dynamic>>[];
       int newAmt = 0;
+      String? newContent;
       for (final d in snap.docs) {
         final data = {'id': d.id, ...d.data()};
+        allEvs.add(data);
         if (data['acknowledged'] != true && !_dismissedBank.contains(d.id)) {
-          evs.add(data);
+          unreadEvs.add(data);
           if (!_firstBank && !_seenBank.contains(d.id)) {
             newAmt = (data['amount'] as num? ?? 0).toInt();
+            newContent = data['content']?.toString();
           }
         }
         _seenBank.add(d.id);
       }
+      int eventTs(Map<String, dynamic> e) {
+        for (final k in ['createdAt', 'receivedAt', 'timestamp', 'transactionDate']) {
+          final v = e[k];
+          if (v is Timestamp) return v.millisecondsSinceEpoch;
+          if (v is int) return v;
+        }
+        return 0;
+      }
+      allEvs.sort((a, b) => eventTs(b).compareTo(eventTs(a)));
+      unreadEvs.sort((a, b) => eventTs(b).compareTo(eventTs(a)));
       _firstBank = false;
-      if (mounted) setState(() => _bankEvents = evs);
+      if (mounted) {
+        setState(() {
+          _allBankEvents = allEvs;
+          _bankEvents = unreadEvs;
+        });
+      }
       if (newAmt > 0) {
         _playMoneyReceived(newAmt);
-        _showLocalNotif('MB Bank +${fmtVnd(newAmt)}', evs.isNotEmpty ? (evs.first['content'] ?? '') : '');
+        _showLocalNotif('MB Bank +${fmtVnd(newAmt)}', newContent ?? '');
       }
     });
 
@@ -413,8 +433,17 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           IconButton(
-            tooltip: _soundOn ? 'Đang bật chuông' : 'Đang tắt chuông',
-            icon: Icon(_soundOn ? Icons.notifications_active : Icons.notifications_off,
+            tooltip: 'Thông báo đơn & chuyển khoản',
+            icon: Badge(
+              label: Text('${_bankEvents.length}'),
+              isLabelVisible: _bankEvents.isNotEmpty,
+              child: const Icon(Icons.notifications_outlined),
+            ),
+            onPressed: _showNotificationsSheet,
+          ),
+          IconButton(
+            tooltip: _soundOn ? 'Đang bật âm thanh' : 'Đang tắt âm thanh',
+            icon: Icon(_soundOn ? Icons.volume_up : Icons.volume_off,
                 color: _soundOn ? const Color(0xFF4ADE80) : Colors.grey),
             onPressed: () => setState(() => _soundOn = !_soundOn),
           ),
@@ -488,7 +517,6 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildBankBanner(Map<String, dynamic> ev) {
     final amt = (ev['amount'] as num? ?? 0).toInt();
-    final extraCount = _bankEvents.length - 1;
     final candidate = _orders.cast<Map<String, dynamic>?>().firstWhere(
           (o) => o!['paymentMethod'] == 'vietqr' && o['paymentStatus'] != 'paid' && o['totalAmount'] == amt && o['status'] != 'cancelled',
           orElse: () => null,
@@ -507,7 +535,7 @@ class _HomePageState extends State<HomePage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '💰 MB Bank vừa nhận +${fmtVnd(amt)}${extraCount > 0 ? ' (+$extraCount tin)' : ''}',
+                '💰 MB Bank vừa nhận +${fmtVnd(amt)}',
                 style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF166534)),
               ),
               Text('ND: ${ev['content'] ?? ''}', style: const TextStyle(fontSize: 12, color: Color(0xFF14532D))),
@@ -524,25 +552,234 @@ class _HomePageState extends State<HomePage> {
                     final ordId = candidate['id'] as String;
                     await _dismissBankEvent(evId, matchedOrderId: ordId);
                     await FirebaseFirestore.instance.collection('orders').doc(ordId).update({'paymentStatus': 'paid'});
+                    await _dismissAllBankEvents();
                   },
                   child: Text('Gắn #${candidate['orderCode']}'),
                 ),
               const SizedBox(width: 6),
               OutlinedButton(
-                onPressed: () => _dismissBankEvent(ev['id'] as String),
+                onPressed: _dismissAllBankEvents,
                 child: const Text('Đã xem'),
               ),
-              if (extraCount > 0) ...[
-                const SizedBox(width: 6),
-                TextButton(
-                  onPressed: _dismissAllBankEvents,
-                  child: const Text('Tắt hết'),
-                ),
-              ],
             ],
           ),
         ],
       ),
+    );
+  }
+
+  void _showNotificationsSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) {
+        return SizedBox(
+          height: MediaQuery.of(ctx).size.height * 0.78,
+          child: DefaultTabController(
+            length: 2,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Thông báo hôm nay', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                      IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                    ],
+                  ),
+                ),
+                TabBar(
+                  labelColor: const Color(0xFF0F766E),
+                  indicatorColor: const Color(0xFF0F766E),
+                  tabs: [
+                    Tab(text: 'Đơn (${_orders.length})'),
+                    Tab(text: 'Chuyển khoản (${_allBankEvents.length})'),
+                  ],
+                ),
+                Expanded(
+                  child: TabBarView(
+                    children: [
+                      _orders.isEmpty
+                          ? const Center(child: Text('Chưa có đơn nào hôm nay.', style: TextStyle(color: Colors.black54)))
+                          : ListView.separated(
+                              padding: const EdgeInsets.all(12),
+                              itemCount: _orders.length,
+                              separatorBuilder: (_, __) => const SizedBox(height: 8),
+                              itemBuilder: (_, i) {
+                                final o = _orders[i];
+                                final st = o['status'] ?? '';
+                                final (stLabel, stBg, stFg) = switch (st) {
+                                  'new' => ('Có đơn mới', const Color(0xFFFEE2E2), const Color(0xFFB91C1C)),
+                                  'doing' => ('Đang làm', const Color(0xFFDBEAFE), const Color(0xFF1D4ED8)),
+                                  'done' => ('Đã xong', const Color(0xFFDCFCE7), const Color(0xFF166534)),
+                                  'cancelled' => ('Đã hủy đơn', const Color(0xFFF1F5F9), const Color(0xFF475569)),
+                                  _ => (st.toString(), const Color(0xFFF1F5F9), const Color(0xFF475569)),
+                                };
+                                final ts = o['createdAt'] as Timestamp?;
+                                final timeStr = ts != null ? DateFormat('HH:mm').format(ts.toDate()) : '';
+                                final itemsText = (o['items'] as List? ?? [])
+                                    .map((it) => '${it['qty']}× ${it['name']}')
+                                    .join(', ');
+                                return Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              '#${o['orderCode']} · ${o['customerName'] ?? 'Khách'} ($timeStr)',
+                                              style: const TextStyle(fontWeight: FontWeight.w800),
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                            decoration: BoxDecoration(color: stBg, borderRadius: BorderRadius.circular(20)),
+                                            child: Text(stLabel, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: stFg)),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(itemsText, style: const TextStyle(fontSize: 12.5, color: Colors.black87)),
+                                      const SizedBox(height: 4),
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Text(
+                                            o['paymentStatus'] == 'paid'
+                                                ? '✓ Đã thanh toán'
+                                                : (o['paymentMethod'] == 'vietqr' ? 'VietQR · Chờ tiền' : 'Tiền mặt · Chưa thu'),
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: o['paymentStatus'] == 'paid' ? const Color(0xFF16A34A) : const Color(0xFFB45309),
+                                            ),
+                                          ),
+                                          Text(fmtVnd(o['totalAmount'] ?? 0), style: const TextStyle(fontWeight: FontWeight.w800)),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                      _allBankEvents.isEmpty
+                          ? const Center(child: Text('Chưa có tin chuyển khoản nào hôm nay.', style: TextStyle(color: Colors.black54)))
+                          : Column(
+                              children: [
+                                if (_bankEvents.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                                    child: Row(
+                                      mainAxisAlignment: MainAxisAlignment.end,
+                                      children: [
+                                        TextButton.icon(
+                                          onPressed: () async {
+                                            await _dismissAllBankEvents();
+                                            if (ctx.mounted) Navigator.pop(ctx);
+                                          },
+                                          icon: const Icon(Icons.done_all, size: 18),
+                                          label: const Text('Đánh dấu đã xem tất cả'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                Expanded(
+                                  child: ListView.separated(
+                                    padding: const EdgeInsets.all(12),
+                                    itemCount: _allBankEvents.length,
+                                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                                    itemBuilder: (_, i) {
+                                      final ev = _allBankEvents[i];
+                                      final amt = (ev['amount'] as num? ?? 0).toInt();
+                                      final isRead = ev['acknowledged'] == true || _dismissedBank.contains(ev['id']);
+                                      final ts = ev['createdAt'] as Timestamp?;
+                                      final timeStr = ts != null ? DateFormat('HH:mm').format(ts.toDate()) : '';
+                                      final candidate = _orders.cast<Map<String, dynamic>?>().firstWhere(
+                                            (o) => o!['paymentMethod'] == 'vietqr' && o['paymentStatus'] != 'paid' && o['totalAmount'] == amt && o['status'] != 'cancelled',
+                                            orElse: () => null,
+                                          );
+                                      return Container(
+                                        padding: const EdgeInsets.all(10),
+                                        decoration: BoxDecoration(
+                                          color: isRead ? Colors.white : const Color(0xFFF0FDF4),
+                                          borderRadius: BorderRadius.circular(12),
+                                          border: Border.all(color: isRead ? const Color(0xFFE2E8F0) : const Color(0xFF86EFAC)),
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                              children: [
+                                                Text(
+                                                  '+${fmtVnd(amt)}${timeStr.isNotEmpty ? ' · $timeStr' : ''}',
+                                                  style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF166534), fontSize: 15),
+                                                ),
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                                  decoration: BoxDecoration(
+                                                    color: isRead ? const Color(0xFFF1F5F9) : const Color(0xFFDCFCE7),
+                                                    borderRadius: BorderRadius.circular(20),
+                                                  ),
+                                                  child: Text(
+                                                    isRead ? 'Đã xem' : 'Mới',
+                                                    style: TextStyle(
+                                                      fontSize: 11,
+                                                      fontWeight: FontWeight.w700,
+                                                      color: isRead ? const Color(0xFF64748B) : const Color(0xFF166534),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text('ND: ${ev['content'] ?? '(không có)'}', style: const TextStyle(fontSize: 12.5, color: Colors.black87)),
+                                            if (candidate != null) ...[
+                                              const SizedBox(height: 6),
+                                              Align(
+                                                alignment: Alignment.centerRight,
+                                                child: FilledButton(
+                                                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
+                                                  onPressed: () async {
+                                                    final evId = ev['id'] as String;
+                                                    final ordId = candidate['id'] as String;
+                                                    await _dismissBankEvent(evId, matchedOrderId: ordId);
+                                                    await FirebaseFirestore.instance.collection('orders').doc(ordId).update({'paymentStatus': 'paid'});
+                                                    if (ctx.mounted) Navigator.pop(ctx);
+                                                  },
+                                                  child: Text('Gắn vào #${candidate['orderCode']}'),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ],
+                            ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
