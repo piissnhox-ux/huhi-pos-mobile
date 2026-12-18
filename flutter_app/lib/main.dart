@@ -329,6 +329,8 @@ class _HomePageState extends State<HomePage> {
   String _menuSubTab = 'items'; // items | groups
   String _menuFilter = '';
   final TextEditingController _menuSearchCtrl = TextEditingController();
+  final TextEditingController _giftMinCtrl = TextEditingController(text: '100000');
+  final TextEditingController _giftNameCtrl = TextEditingController(text: '1 móc khóa HUHI');
   final Set<String> _openCats = {kBaseCategories.first.id};
   final Set<String> _openModGroups = {};
 
@@ -528,7 +530,12 @@ class _HomePageState extends State<HomePage> {
 
     _subGift = FirebaseFirestore.instance.collection('menu_config').doc('gift').snapshots().listen((snap) {
       if (snap.exists && mounted) {
-        setState(() => _shopGift = {'enabled': false, 'minAmount': 100000, 'giftName': '1 móc khóa HUHI', ...?snap.data()});
+        final next = {'enabled': false, 'minAmount': 100000, 'giftName': '1 móc khóa HUHI', ...?snap.data()};
+        setState(() {
+          _shopGift = next;
+          _giftMinCtrl.text = '${next['minAmount'] ?? 100000}';
+          _giftNameCtrl.text = next['giftName']?.toString() ?? '1 móc khóa HUHI';
+        });
       }
     });
   }
@@ -600,6 +607,8 @@ class _HomePageState extends State<HomePage> {
     _posCustCtrl.dispose();
     _posSearchCtrl.dispose();
     _menuSearchCtrl.dispose();
+    _giftMinCtrl.dispose();
+    _giftNameCtrl.dispose();
     super.dispose();
   }
 
@@ -1105,8 +1114,11 @@ class _HomePageState extends State<HomePage> {
         borderRadius: BorderRadius.circular(18),
         side: BorderSide(color: status == 'new' ? Colors.red : (status == 'doing' ? const Color(0xFF2563EB) : Colors.grey.shade400), width: 1.5),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(13),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => _showOrderDetailSheet(o),
+        child: Padding(
+          padding: const EdgeInsets.all(13),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -1271,6 +1283,118 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
       ),
+      ),
+    );
+  }
+
+  void _showOrderDetailSheet(Map<String, dynamic> o) {
+    final items = (o['items'] as List? ?? []);
+    final subTotal = items.fold<int>(0, (s, it) => s + ((it['unitPrice'] as num? ?? 0) * (it['qty'] as num? ?? 1)).toInt());
+    final shipFee = (o['shippingFee'] as num? ?? 0).toInt();
+    final disc = (o['discount'] as num? ?? 0).toInt();
+    final total = (o['totalAmount'] as num? ?? 0).toInt();
+    final isPaid = o['paymentStatus'] == 'paid';
+    final code = o['orderCode']?.toString() ?? '';
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('#$code · ${o['customerName'] ?? 'Khách lẻ'}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                ],
+              ),
+              const Divider(),
+              for (final it in items)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('${it['name']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                            Text('${it['qty']} × ${fmtVnd(it['unitPrice'] ?? 0)}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                          ],
+                        ),
+                      ),
+                      Text(fmtVnd((it['unitPrice'] ?? 0) * (it['qty'] ?? 1)), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
+              const Divider(),
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Tổng tiền hàng'), Text(fmtVnd(subTotal))]),
+              if (shipFee > 0) Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Phí ship'), Text(fmtVnd(shipFee))]),
+              if (disc > 0) Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Giảm giá', style: TextStyle(color: Colors.red)), Text('-${fmtVnd(disc)}', style: const TextStyle(color: Colors.red))]),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Tổng cộng', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                  Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 19, color: Color(0xFF2563EB))),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          color: Colors.white,
+                          padding: const EdgeInsets.all(4),
+                          child: Image.network(vietQrUrl(total, code), width: 105, height: 105),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Cửa hàng Hủ Hỉ', style: TextStyle(fontSize: 11.5, color: Colors.grey)),
+                            const Text('HO KINH DOANH HUHI', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+                            const Text('MB · 9917653391', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                            Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: Color(0xFF2563EB))),
+                            const SizedBox(height: 6),
+                            if (isPaid)
+                              const Text('✓ Đã nhận đủ tiền', style: TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold))
+                            else
+                              FilledButton.icon(
+                                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+                                onPressed: () async {
+                                  _playMoneyReceived(total);
+                                  await FirebaseFirestore.instance.collection('orders').doc(o['id']).update({'paymentStatus': 'paid'});
+                                  if (ctx.mounted) Navigator.pop(ctx);
+                                },
+                                icon: const Icon(Icons.check_circle, size: 17),
+                                label: const Text('Nhận đủ tiền'),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -1338,191 +1462,195 @@ class _HomePageState extends State<HomePage> {
     final subTotal = _posCart.fold<int>(0, (s, c) => s + c.unitPrice * c.qty);
     final total = max(0, subTotal + _posShippingFee - _posDiscount);
     final cmdMatch = _parsePosCommand(_posSearch, subTotal);
+    final bottomPad = MediaQuery.of(context).viewInsets.bottom > 0 ? 8.0 : 88.0;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 100),
-      children: [
-        if (_editingOrder != null)
-          Card(
-            color: const Color(0xFFFEF3C7),
-            child: ListTile(
-              title: Text('✏️ Đang sửa đơn #${_editingOrder!['orderCode']}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF92400E))),
-              trailing: TextButton(
-                onPressed: () => setState(() {
-                  _editingOrder = null;
-                  _posCart.clear();
-                  _posCustCtrl.clear();
-                  _posShippingFee = 0;
-                  _posDiscount = 0;
-                  _tabIndex = 1;
-                }),
-                child: const Text('Hủy sửa'),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(12, 4, 12, bottomPad),
+      child: Column(
+        children: [
+          if (_editingOrder != null)
+            Card(
+              color: const Color(0xFFFEF3C7),
+              child: ListTile(
+                dense: true,
+                title: Text('✏️ Đang sửa đơn #${_editingOrder!['orderCode']}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF92400E))),
+                trailing: TextButton(
+                  onPressed: () => setState(() {
+                    _editingOrder = null;
+                    _posCart.clear();
+                    _posCustCtrl.clear();
+                    _posShippingFee = 0;
+                    _posDiscount = 0;
+                    _tabIndex = 1;
+                  }),
+                  child: const Text('Hủy sửa'),
+                ),
               ),
             ),
-          ),
-        TextField(
-          controller: _posSearchCtrl,
-          decoration: InputDecoration(
-            hintText: 'Tìm món hoặc gõ: ship 15k, giảm 10k, Bánh gà 10k...',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: _posSearch.isNotEmpty
-                ? IconButton(
-                    icon: const Icon(Icons.close, size: 18),
-                    onPressed: () => setState(() {
-                      _posSearch = '';
-                      _posSearchCtrl.clear();
-                    }),
-                  )
-                : null,
-            filled: true,
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-            isDense: true,
-          ),
-          onChanged: (v) => setState(() => _posSearch = v),
-          onSubmitted: (_) {
-            if (cmdMatch != null) _applyPosCommand(cmdMatch);
-          },
-        ),
-        if (cmdMatch != null) ...[
-          const SizedBox(height: 8),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
-            onPressed: () => _applyPosCommand(cmdMatch),
-            child: Text('✓ Áp dụng: ${cmdMatch.label}'),
-          ),
-        ],
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 38,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: cats.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 6),
-            itemBuilder: (_, i) {
-              final c = cats[i];
-              final selected = _posCatId == c.id && q.isEmpty;
-              return ChoiceChip(
-                label: Text(c.name),
-                selected: selected,
-                onSelected: (_) => setState(() {
-                  _posSearch = '';
-                  _posSearchCtrl.clear();
-                  _posCatId = c.id;
-                }),
-              );
+          TextField(
+            controller: _posSearchCtrl,
+            decoration: InputDecoration(
+              hintText: 'Tìm món hoặc gõ: ship 15k, giảm 10k, Bánh gà 10k...',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _posSearch.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => setState(() {
+                        _posSearch = '';
+                        _posSearchCtrl.clear();
+                      }),
+                    )
+                  : null,
+              filled: true,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+              isDense: true,
+            ),
+            onChanged: (v) => setState(() => _posSearch = v),
+            onSubmitted: (_) {
+              if (cmdMatch != null) _applyPosCommand(cmdMatch);
             },
           ),
-        ),
-        const SizedBox(height: 8),
-        GridView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: 2.3, crossAxisSpacing: 8, mainAxisSpacing: 8),
-          itemCount: items.length,
-          itemBuilder: (_, i) {
-            final item = items[i];
-            return InkWell(
-              onTap: () => _onTapPosItem(item),
-              child: Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                      const SizedBox(height: 2),
-                      Text(fmtVnd(item.price), style: const TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.w800, fontSize: 12)),
-                    ],
-                  ),
-                ),
+          if (cmdMatch != null) ...[
+            const SizedBox(height: 6),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+                onPressed: () => _applyPosCommand(cmdMatch),
+                child: Text('✓ Áp dụng: ${cmdMatch.label}'),
               ),
-            );
-          },
-        ),
-        const SizedBox(height: 12),
-        Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (_posCart.isEmpty)
-                  const Text('Chưa chọn món nào.', style: TextStyle(color: Colors.grey))
-                else
-                  for (int i = 0; i < _posCart.length; i++)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(_posCart[i].name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                              if (_posCart[i].modifiers.isNotEmpty)
-                                Text(_posCart[i].modifiers.map((m) => m['name']).join(', '), style: const TextStyle(fontSize: 11.5, color: Color(0xFF2563EB))),
-                            ],
-                          ),
-                        ),
-                        IconButton(icon: const Icon(Icons.remove_circle_outline, size: 20), onPressed: () => setState(() { if (--_posCart[i].qty <= 0) _posCart.removeAt(i); })),
-                        Text('${_posCart[i].qty}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                        IconButton(icon: const Icon(Icons.add_circle_outline, size: 20), onPressed: () => setState(() => _posCart[i].qty++)),
-                        SizedBox(width: 70, child: Text(fmtVnd(_posCart[i].unitPrice * _posCart[i].qty), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold))),
-                      ],
-                    ),
-                const Divider(),
-                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Tổng tiền hàng'), Text(fmtVnd(subTotal))]),
-                if (_posShippingFee > 0)
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    Row(children: [const Text('Phí ship'), IconButton(icon: const Icon(Icons.close, size: 15, color: Colors.red), onPressed: () => setState(() => _posShippingFee = 0))]),
-                    Text(fmtVnd(_posShippingFee)),
-                  ]),
-                if (_posDiscount > 0)
-                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    Row(children: [const Text('Giảm giá', style: TextStyle(color: Colors.red)), IconButton(icon: const Icon(Icons.close, size: 15), onPressed: () => setState(() => _posDiscount = 0))]),
-                    Text('-${fmtVnd(_posDiscount)}', style: const TextStyle(color: Colors.red)),
-                  ]),
-                const Divider(),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Tổng cộng', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-                    Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFF2563EB))),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: _posCustCtrl,
-                  decoration: InputDecoration(
-                    hintText: 'Tên khách (không bắt buộc)',
-                    filled: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(child: ChoiceChip(label: const Center(child: Text('Tiền mặt')), selected: _posPayMethod == 'cash', onSelected: (_) => setState(() => _posPayMethod = 'cash'))),
-                    const SizedBox(width: 8),
-                    Expanded(child: ChoiceChip(label: const Center(child: Text('Hiện VietQR')), selected: _posPayMethod == 'vietqr', onSelected: (_) => setState(() => _posPayMethod = 'vietqr'))),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB), padding: const EdgeInsets.symmetric(vertical: 14)),
-                    onPressed: _posCart.isEmpty ? null : () => _submitPosOrder(total),
-                    child: Text(_editingOrder != null ? 'Lưu sửa đơn #${_editingOrder!['orderCode']}' : 'Tạo đơn & Đẩy vào Bếp',
-                        style: const TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ),
-              ],
+            ),
+          ],
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 38,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: cats.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (_, i) {
+                final c = cats[i];
+                final selected = _posCatId == c.id && q.isEmpty;
+                return ChoiceChip(
+                  label: Text(c.name),
+                  selected: selected,
+                  onSelected: (_) => setState(() {
+                    _posSearch = '';
+                    _posSearchCtrl.clear();
+                    _posCatId = c.id;
+                  }),
+                );
+              },
             ),
           ),
-        ),
+          const SizedBox(height: 6),
+          Expanded(
+            child: GridView.builder(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: 2.5, crossAxisSpacing: 8, mainAxisSpacing: 8),
+              itemCount: items.length,
+              itemBuilder: (_, i) {
+                final item = items[i];
+                return InkWell(
+                  onTap: () => _onTapPosItem(item),
+                  child: Card(
+                    margin: EdgeInsets.zero,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                          const SizedBox(height: 2),
+                          Text(fmtVnd(item.price), style: const TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.w800, fontSize: 11.5)),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 6),
+          Card(
+            margin: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_posCart.isNotEmpty)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 110),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: _posCart.length,
+                        itemBuilder: (_, i) => Row(
+                          children: [
+                            Expanded(
+                              child: Text('${_posCart[i].name}${_posCart[i].modifiers.isNotEmpty ? ' (${_posCart[i].modifiers.map((m) => m['name']).join(', ')})' : ''}',
+                                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                            ),
+                            IconButton(padding: EdgeInsets.zero, constraints: const BoxConstraints(), icon: const Icon(Icons.remove_circle_outline, size: 18), onPressed: () => setState(() { if (--_posCart[i].qty <= 0) _posCart.removeAt(i); })),
+                            Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text('${_posCart[i].qty}', style: const TextStyle(fontWeight: FontWeight.bold))),
+                            IconButton(padding: EdgeInsets.zero, constraints: const BoxConstraints(), icon: const Icon(Icons.add_circle_outline, size: 18), onPressed: () => setState(() => _posCart[i].qty++)),
+                            SizedBox(width: 68, child: Text(fmtVnd(_posCart[i].unitPrice * _posCart[i].qty), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5))),
+                          ],
+                        ),
+                      ),
+                    ),
+                  if (_posShippingFee > 0 || _posDiscount > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          if (_posShippingFee > 0)
+                            GestureDetector(onTap: () => setState(() => _posShippingFee = 0), child: Text('Ship: ${fmtVnd(_posShippingFee)} ✕', style: const TextStyle(fontSize: 11.5, color: Colors.grey))),
+                          if (_posDiscount > 0)
+                            GestureDetector(onTap: () => setState(() => _posDiscount = 0), child: Text('Giảm: -${fmtVnd(_posDiscount)} ✕', style: const TextStyle(fontSize: 11.5, color: Colors.red))),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _posCustCtrl,
+                          decoration: InputDecoration(
+                            hintText: 'Tên khách...',
+                            filled: true,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                            isDense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: Color(0xFF2563EB))),
+                          const Text('Tổng cộng', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                        ],
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+                        onPressed: _posCart.isEmpty ? null : () => _submitPosOrder(total),
+                        child: Text(_editingOrder != null ? 'Lưu' : 'Tạo đơn'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
       ],
     );
   }
@@ -1655,8 +1783,8 @@ class _HomePageState extends State<HomePage> {
       'orderCode': code,
       'source': 'pos',
       'status': 'doing',
-      'paymentMethod': _posPayMethod,
-      'paymentStatus': _posPayMethod == 'cash' ? 'paid' : 'unpaid',
+      'paymentMethod': 'cash',
+      'paymentStatus': 'unpaid',
       'items': _posCart.map((c) => c.toJson()).toList(),
       'shippingFee': _posShippingFee,
       'discount': _posDiscount,
@@ -1666,50 +1794,12 @@ class _HomePageState extends State<HomePage> {
       'dayKey': vnDayKey(),
       'createdAt': FieldValue.serverTimestamp(),
     });
-    if (_posPayMethod == 'vietqr' && mounted) {
-      await showDialog(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Khách quét VietQR thanh toán'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: 260,
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: Stack(
-                    children: [
-                      Image.asset('assets/qr-meme-bg.png', fit: BoxFit.cover),
-                      Positioned(
-                        left: 12,
-                        top: 42,
-                        width: 124,
-                        height: 124,
-                        child: Container(
-                          color: Colors.white,
-                          padding: const EdgeInsets.all(3),
-                          child: Image.network(vietQrUrl(total, code)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text('MB · 9917653391 · HO KINH DOANH HUHI', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-              Text('${fmtVnd(total)} · ND: HUHI $code', style: const TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold)),
-            ],
-          ),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng'))],
-        ),
-      );
-    }
     setState(() {
       _posCart.clear();
       _posCustCtrl.clear();
       _posShippingFee = 0;
       _posDiscount = 0;
+      _tabIndex = 1;
     });
   }
 
@@ -1955,32 +2045,24 @@ class _HomePageState extends State<HomePage> {
                       FirebaseFirestore.instance.collection('menu_config').doc('gift').set({'enabled': v}, SetOptions(merge: true));
                     },
                   ),
-                  Builder(builder: (_) {
-                    final minCtrl = TextEditingController(text: '${_shopGift['minAmount'] ?? 100000}');
-                    final nameCtrl = TextEditingController(text: _shopGift['giftName']?.toString() ?? '1 móc khóa HUHI');
-                    return Column(
-                      children: [
-                        TextField(controller: minCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Đơn từ (VNĐ)', border: OutlineInputBorder(), isDense: true)),
-                        const SizedBox(height: 10),
-                        TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Quà tặng kèm', border: OutlineInputBorder(), isDense: true)),
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            onPressed: () {
-                              FirebaseFirestore.instance.collection('menu_config').doc('gift').set({
-                                'enabled': _shopGift['enabled'] == true,
-                                'minAmount': int.tryParse(minCtrl.text.trim()) ?? 100000,
-                                'giftName': nameCtrl.text.trim().isEmpty ? '1 móc khóa HUHI' : nameCtrl.text.trim(),
-                              }, SetOptions(merge: true));
-                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu setup quà tặng!')));
-                            },
-                            child: const Text('Lưu setup quà'),
-                          ),
-                        ),
-                      ],
-                    );
-                  }),
+                  TextField(controller: _giftMinCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Đơn từ (VNĐ)', border: OutlineInputBorder(), isDense: true)),
+                  const SizedBox(height: 10),
+                  TextField(controller: _giftNameCtrl, decoration: const InputDecoration(labelText: 'Quà tặng kèm', border: OutlineInputBorder(), isDense: true)),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: () {
+                        FirebaseFirestore.instance.collection('menu_config').doc('gift').set({
+                          'enabled': _shopGift['enabled'] == true,
+                          'minAmount': int.tryParse(_giftMinCtrl.text.trim()) ?? 100000,
+                          'giftName': _giftNameCtrl.text.trim().isEmpty ? '1 móc khóa HUHI' : _giftNameCtrl.text.trim(),
+                        }, SetOptions(merge: true));
+                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu setup quà tặng!')));
+                      },
+                      child: const Text('Lưu setup quà'),
+                    ),
+                  ),
                 ],
               ),
             ),
