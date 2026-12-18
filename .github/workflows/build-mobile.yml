@@ -109,7 +109,16 @@ jobs:
                   txt += '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}\n'
               grv.write_text(txt)
 
-          # 3. Patch AndroidManifest.xml
+          # 3. Patch MainActivity package to match com.huhi.bep namespace
+          for ext in ("kt", "java"):
+              src = Path(f"android/app/src/main/{'kotlin' if ext == 'kt' else 'java'}/com/huhi/huhi_bep/MainActivity.{ext}")
+              if src.exists():
+                  dst_dir = src.parent.parent / "bep"
+                  dst_dir.mkdir(parents=True, exist_ok=True)
+                  (dst_dir / f"MainActivity.{ext}").write_text(src.read_text().replace("com.huhi.huhi_bep", "com.huhi.bep"))
+                  src.unlink()
+
+          # 4. Patch AndroidManifest.xml
           mf = Path("android/app/src/main/AndroidManifest.xml")
           if mf.exists():
               mtxt = mf.read_text()
