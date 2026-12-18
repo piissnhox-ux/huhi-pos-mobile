@@ -108,11 +108,11 @@ class HuhiBepApp extends StatelessWidget {
     final isDark = b == Brightness.dark;
     final borderCol = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
     final fillCol = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
-    final cardCol = isDark ? const Color(0xFF1E293B) : Colors.white;
+    final cardCol = isDark ? const Color(0xFF1E293B) : Colors.white.withOpacity(0.88);
     return ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB), brightness: b),
       useMaterial3: true,
-      scaffoldBackgroundColor: isDark ? const Color(0xFF090D16) : const Color(0xFFF4F7FF),
+      scaffoldBackgroundColor: isDark ? const Color(0xFF090D16) : const Color(0xFFFFFBEB),
       cardTheme: CardThemeData(
         color: cardCol,
         elevation: 0,
@@ -316,6 +316,7 @@ class _HomePageState extends State<HomePage> {
   List<Map<String, dynamic>> _rangeOrders = [];
   String _kdsPeriod = 'today'; // today | yesterday | 7days | all
   String _kdsPayFilter = 'all'; // all | active | unpaid | paid | cancelled
+  String _kdsSourceFilter = 'all'; // all | qr | pos
   String _revPeriod = 'today'; // today | yesterday | month | all
 
   List<Map<String, dynamic>> _bankEvents = [];
@@ -743,33 +744,73 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: isDark
-                ? const [Color(0xFF090D16), Color(0xFF0F172A), Color(0xFF172554)]
-                : const [Color(0xFFFDE8DF), Color(0xFFF4F7FF), Color(0xFFDBEAFE)],
-          ),
-        ),
-        child: Column(
-          children: [
-            if (_bankEvents.isNotEmpty) _buildBankBanner(_bankEvents.first),
-            Expanded(
-              child: IndexedStack(
-                index: _tabIndex,
-                children: [
-                  _buildOverviewTab(isDark),
-                  _buildKdsTab(isDark),
-                  _buildPosTab(isDark),
-                  _buildMenuEditorTab(isDark),
-                  _buildMoreTab(isDark),
-                ],
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: isDark
+                      ? const [Color(0xFF090D16), Color(0xFF111827), Color(0xFF1E1B12)]
+                      : const [Color(0xFFFFFBEB), Color(0xFFFEF3C7), Color(0xFFFDE68A)],
+                ),
               ),
             ),
-          ],
-        ),
+          ),
+          Positioned(
+            top: -70,
+            left: -60,
+            child: Container(
+              width: 260,
+              height: 260,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    (isDark ? const Color(0xFFF59E0B) : const Color(0xFFFBBF24)).withOpacity(isDark ? 0.14 : 0.32),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 120,
+            right: -80,
+            child: Container(
+              width: 280,
+              height: 280,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    (isDark ? const Color(0xFF3B82F6) : const Color(0xFFF59E0B)).withOpacity(isDark ? 0.12 : 0.22),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Column(
+            children: [
+              if (_bankEvents.isNotEmpty) _buildBankBanner(_bankEvents.first),
+              Expanded(
+                child: IndexedStack(
+                  index: _tabIndex,
+                  children: [
+                    _buildOverviewTab(isDark),
+                    _buildKdsTab(isDark),
+                    _buildPosTab(isDark),
+                    _buildMenuEditorTab(isDark),
+                    _buildMoreTab(isDark),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
       bottomNavigationBar: _buildLiquidGlassNav(isDark),
     );
@@ -1037,9 +1078,53 @@ class _HomePageState extends State<HomePage> {
   // ==========================================
   // TAB 1: ĐƠN HÀNG (Knote Orders + Bếp)
   // ==========================================
+  Widget _buildFilterDropdown({
+    required bool isDark,
+    required String label,
+    required String value,
+    required List<(String, String)> options,
+    required ValueChanged<String> onChanged,
+  }) {
+    return PopupMenuButton<String>(
+      initialValue: value,
+      onSelected: onChanged,
+      itemBuilder: (_) => [
+        for (final opt in options)
+          PopupMenuItem<String>(
+            value: opt.$1,
+            child: Row(
+              children: [
+                if (opt.$1 == value) const Icon(Icons.check, size: 16, color: Color(0xFF2563EB)) else const SizedBox(width: 16),
+                const SizedBox(width: 8),
+                Text(opt.$2, style: TextStyle(fontWeight: opt.$1 == value ? FontWeight.w800 : FontWeight.w500)),
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: isDark ? const Color(0xFF1E293B).withOpacity(0.92) : Colors.white.withOpacity(0.9),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: isDark ? const Color(0xFF334155) : Colors.white),
+          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8, offset: const Offset(0, 2))],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+            const SizedBox(width: 3),
+            const Icon(Icons.keyboard_arrow_down_rounded, size: 17),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildKdsTab(bool isDark) {
     final source = _kdsPeriod == 'today' ? _orders : _rangeOrders;
     final filtered = source.where((o) {
+      if (_kdsSourceFilter != 'all' && (o['source'] ?? 'pos') != _kdsSourceFilter) return false;
       if (_kdsPayFilter == 'unpaid') return o['paymentStatus'] != 'paid' && o['status'] != 'cancelled';
       if (_kdsPayFilter == 'paid') return o['paymentStatus'] == 'paid' && o['status'] != 'cancelled';
       if (_kdsPayFilter == 'active') return o['status'] == 'new' || o['status'] == 'doing';
@@ -1047,52 +1132,61 @@ class _HomePageState extends State<HomePage> {
       return true;
     }).toList();
 
-    final valid = source.where((o) => o['status'] != 'cancelled').toList();
+    final valid = source.where((o) => o['status'] != 'cancelled' && (_kdsSourceFilter == 'all' || (o['source'] ?? 'pos') == _kdsSourceFilter)).toList();
     final revSum = valid.fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
     final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
     final debtSum = revSum - paidSum;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 100),
+    const periodOpts = [('today', 'Hôm nay'), ('yesterday', 'Hôm qua'), ('7days', '7 ngày qua'), ('all', 'Toàn thời gian')];
+    const payOpts = [('all', 'Tất cả đơn'), ('active', 'Đang chờ / Làm'), ('unpaid', 'Chưa nhận tiền'), ('paid', 'Nhận đủ tiền'), ('cancelled', 'Đã hủy')];
+    const srcOpts = [('all', 'Tất cả loại đơn'), ('qr', 'Khách QR'), ('pos', 'Tại quầy')];
+    final periodLabel = periodOpts.firstWhere((e) => e.$1 == _kdsPeriod, orElse: () => periodOpts.first).$2;
+    final payLabel = payOpts.firstWhere((e) => e.$1 == _kdsPayFilter, orElse: () => payOpts.first).$2;
+    final srcLabel = srcOpts.firstWhere((e) => e.$1 == _kdsSourceFilter, orElse: () => srcOpts.first).$2;
+
+    return Column(
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final p in [('today', 'Hôm nay'), ('yesterday', 'Hôm qua'), ('7days', '7 ngày qua'), ('all', 'Tất cả')])
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    label: Text(p.$2),
-                    selected: _kdsPeriod == p.$1,
-                    onSelected: (_) async {
-                      setState(() => _kdsPeriod = p.$1);
-                      await _loadRangeOrders(p.$1);
-                    },
-                  ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildFilterDropdown(
+                  isDark: isDark,
+                  label: periodLabel,
+                  value: _kdsPeriod,
+                  options: periodOpts,
+                  onChanged: (v) async {
+                    setState(() => _kdsPeriod = v);
+                    await _loadRangeOrders(v);
+                  },
                 ),
-            ],
+                const SizedBox(width: 8),
+                _buildFilterDropdown(
+                  isDark: isDark,
+                  label: payLabel,
+                  value: _kdsPayFilter,
+                  options: payOpts,
+                  onChanged: (v) => setState(() => _kdsPayFilter = v),
+                ),
+                const SizedBox(width: 8),
+                _buildFilterDropdown(
+                  isDark: isDark,
+                  label: srcLabel,
+                  value: _kdsSourceFilter,
+                  options: srcOpts,
+                  onChanged: (v) => setState(() => _kdsSourceFilter = v),
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 4),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 100),
             children: [
-              for (final f in [('all', 'Tất cả đơn'), ('active', 'Đang chờ / Làm'), ('unpaid', 'Chưa nhận tiền'), ('paid', 'Nhận đủ tiền'), ('cancelled', 'Đã hủy')])
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    label: Text(f.$2),
-                    selected: _kdsPayFilter == f.$1,
-                    onSelected: (_) => setState(() => _kdsPayFilter = f.$1),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        Card(
+              Card(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -1127,6 +1221,9 @@ class _HomePageState extends State<HomePage> {
           )
         else
           for (final o in filtered) _buildOrderCard(o),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -1617,12 +1714,12 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 6),
           Expanded(
             child: GridView.builder(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, childAspectRatio: 2.3, crossAxisSpacing: 6, mainAxisSpacing: 6),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, childAspectRatio: 1.95, crossAxisSpacing: 7, mainAxisSpacing: 7),
               itemCount: items.length,
               itemBuilder: (_, i) {
                 final item = items[i];
                 final len = item.name.length;
-                final fz = len > 36 ? 9.0 : (len > 26 ? 9.8 : (len > 16 ? 10.6 : 11.5));
+                final fz = len > 36 ? 10.5 : (len > 26 ? 11.5 : (len > 16 ? 12.2 : 13.0));
                 return InkWell(
                   onTap: () => _onTapPosItem(item),
                   child: Card(
@@ -1909,30 +2006,35 @@ class _HomePageState extends State<HomePage> {
     }
     final topItems = itemCounts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 100),
+    return Column(
       children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final p in [('today', 'Hôm nay'), ('yesterday', 'Hôm qua'), ('month', 'Tháng này'), ('all', 'Tất cả')])
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    label: Text(p.$2),
-                    selected: _revPeriod == p.$1,
-                    onSelected: (_) async {
-                      setState(() => _revPeriod = p.$1);
-                      await _loadRangeOrders(p.$1);
-                    },
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final p in [('today', 'Hôm nay'), ('yesterday', 'Hôm qua'), ('month', 'Tháng này'), ('all', 'Tất cả')])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text(p.$2),
+                      selected: _revPeriod == p.$1,
+                      onSelected: (_) async {
+                        setState(() => _revPeriod = p.$1);
+                        await _loadRangeOrders(p.$1);
+                      },
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 8),
-        Card(
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 100),
+            children: [
+              Card(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: Padding(
             padding: const EdgeInsets.all(16),
@@ -1974,6 +2076,9 @@ class _HomePageState extends State<HomePage> {
                     ),
               ],
             ),
+          ),
+        ),
+            ],
           ),
         ),
       ],
