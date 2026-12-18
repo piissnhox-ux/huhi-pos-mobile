@@ -1301,6 +1301,11 @@ class _HomePageState extends State<HomePage> {
                     children: [
                       Text('$timeStr · #${o['orderCode']}', style: const TextStyle(fontSize: 11.5, color: Colors.grey, fontWeight: FontWeight.w700)),
                       Text('${o['customerName'] ?? 'Khách lẻ'}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5)),
+                      if ((o['note'] ?? '').toString().trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text('📝 ${o['note']}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+                        ),
                     ],
                   ),
                 ),
@@ -1482,10 +1487,15 @@ class _HomePageState extends State<HomePage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('#$code · ${o['customerName'] ?? 'Khách lẻ'}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                  Expanded(child: Text('#$code · ${o['customerName'] ?? 'Khách lẻ'}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900))),
                   IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
                 ],
               ),
+              if ((o['note'] ?? '').toString().trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text('📝 ${o['note']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+                ),
               const Divider(),
               for (final it in items)
                 Padding(
@@ -1835,16 +1845,18 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 6),
           Expanded(
             child: GridView.builder(
+              padding: EdgeInsets.zero,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, childAspectRatio: 1.95, crossAxisSpacing: 7, mainAxisSpacing: 7),
               itemCount: items.length,
               itemBuilder: (_, i) {
                 final item = items[i];
                 final len = item.name.length;
                 final fz = len > 36 ? 10.5 : (len > 26 ? 11.5 : (len > 16 ? 12.2 : 13.0));
-                return InkWell(
-                  onTap: () => _onTapPosItem(item),
-                  child: Card(
-                    margin: EdgeInsets.zero,
+                return Card(
+                  margin: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _onTapPosItem(item),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
                       child: Center(
