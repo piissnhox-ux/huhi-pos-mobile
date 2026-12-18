@@ -61,6 +61,16 @@ jobs:
                           )
                   p.write_text(txt)
 
+          # 1b. Add Google Maven Central mirror to avoid repo.maven.apache.org 429 rate limits
+          for gname in ("android/settings.gradle.kts", "android/build.gradle.kts"):
+              gp = Path(gname)
+              if gp.exists():
+                  gtxt = gp.read_text()
+                  mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }'
+                  if mirror not in gtxt:
+                      gtxt = gtxt.replace("mavenCentral()", f"{mirror}\n        mavenCentral()")
+                      gp.write_text(gtxt)
+
           # 2. Patch android/app/build.gradle.kts or build.gradle
           kts = Path("android/app/build.gradle.kts")
           grv = Path("android/app/build.gradle")
