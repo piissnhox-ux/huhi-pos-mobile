@@ -104,6 +104,40 @@ class HuhiBepApp extends StatelessWidget {
   final String? initError;
   const HuhiBepApp({super.key, this.initError});
 
+  ThemeData _buildTheme(Brightness b) {
+    final isDark = b == Brightness.dark;
+    final borderCol = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final fillCol = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+    final cardCol = isDark ? const Color(0xFF1E293B) : Colors.white;
+    return ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB), brightness: b),
+      useMaterial3: true,
+      scaffoldBackgroundColor: isDark ? const Color(0xFF090D16) : const Color(0xFFF4F7FF),
+      cardTheme: CardThemeData(
+        color: cardCol,
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: borderCol)),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: cardCol,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: cardCol,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: fillCol,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: borderCol)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: borderCol)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.6)),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<ThemeMode>(
@@ -113,16 +147,8 @@ class HuhiBepApp extends StatelessWidget {
           title: 'HUHI Knote',
           debugShowCheckedModeBanner: false,
           themeMode: mode,
-          theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB), brightness: Brightness.light),
-            useMaterial3: true,
-            scaffoldBackgroundColor: const Color(0xFFF4F7FF),
-          ),
-          darkTheme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3B82F6), brightness: Brightness.dark),
-            useMaterial3: true,
-            scaffoldBackgroundColor: const Color(0xFF090D16),
-          ),
+          theme: _buildTheme(Brightness.light),
+          darkTheme: _buildTheme(Brightness.dark),
           home: initError != null
               ? Scaffold(
                   body: Center(
@@ -2094,11 +2120,12 @@ class _HomePageState extends State<HomePage> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(child: Text('Chạm để xem hoặc bấm Sửa nhóm', style: TextStyle(fontSize: 12.5, color: Colors.grey))),
-                FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF00B14F)),
+                const Expanded(child: Text('Chạm để xem hoặc bấm Sửa nhóm', style: TextStyle(fontSize: 12.5, color: Colors.grey, fontWeight: FontWeight.w600))),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF00B14F), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
                   onPressed: () => _openModGroupEditDialog(null),
-                  child: const Text('+ Thêm nhóm'),
+                  icon: const Icon(Icons.add, size: 17),
+                  label: const Text('Thêm nhóm'),
                 ),
               ],
             ),
@@ -2109,31 +2136,100 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   for (final entry in modGroups.entries)
                     Card(
-                      margin: const EdgeInsets.only(bottom: 8),
+                      margin: const EdgeInsets.only(bottom: 10),
                       child: Column(
                         children: [
-                          ListTile(
-                            title: Text(entry.value.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                            subtitle: Text('${entry.value.options.length} lựa chọn'),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                TextButton(onPressed: () => _openModGroupEditDialog(entry.key, existing: entry.value), child: const Text('Sửa')),
-                                Icon(_openModGroups.contains(entry.key) ? Icons.expand_less : Icons.expand_more),
-                              ],
-                            ),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(18),
                             onTap: () => setState(() {
                               if (_openModGroups.contains(entry.key)) _openModGroups.remove(entry.key);
                               else _openModGroups.add(entry.key);
                             }),
-                          ),
-                          if (_openModGroups.contains(entry.key))
-                            for (final opt in entry.value.options)
-                              ListTile(
-                                dense: true,
-                                title: Text(opt.name, style: TextStyle(decoration: opt.available ? null : TextDecoration.lineThrough, color: opt.available ? null : Colors.grey)),
-                                trailing: Text(opt.price > 0 ? '+${fmtVnd(opt.price)}' : '0 đ', style: const TextStyle(fontWeight: FontWeight.bold)),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(entry.value.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+                                        const SizedBox(height: 5),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          children: [
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: entry.value.required ? const Color(0xFFFEE2E2) : const Color(0xFFDCFCE7),
+                                                borderRadius: BorderRadius.circular(999),
+                                              ),
+                                              child: Text(
+                                                entry.value.required ? 'Bắt buộc' : 'Tuỳ chọn',
+                                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: entry.value.required ? const Color(0xFFB91C1C) : const Color(0xFF15803D)),
+                                              ),
+                                            ),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                              decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(999)),
+                                              child: Text('${entry.value.options.length} món · Tối đa ${entry.value.maxSelect}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF1D4ED8))),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  FilledButton.tonal(
+                                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6), minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                                    onPressed: () => _openModGroupEditDialog(entry.key, existing: entry.value),
+                                    child: const Text('Sửa', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(_openModGroups.contains(entry.key) ? Icons.expand_less : Icons.expand_more, color: Colors.grey),
+                                ],
                               ),
+                            ),
+                          ),
+                          if (_openModGroups.contains(entry.key)) ...[
+                            const Divider(height: 1),
+                            for (final opt in entry.value.options)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(color: opt.available ? const Color(0xFF00B14F) : Colors.grey, shape: BoxShape.circle),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        opt.name,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 13.5,
+                                          decoration: opt.available ? null : TextDecoration.lineThrough,
+                                          color: opt.available ? null : Colors.grey,
+                                        ),
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        opt.price > 0 ? '+${fmtVnd(opt.price)}' : 'Miễn phí',
+                                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: opt.price > 0 ? const Color(0xFF00B14F) : Colors.grey),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
                         ],
                       ),
                     ),
@@ -2199,118 +2295,185 @@ class _HomePageState extends State<HomePage> {
     final mods = Set<String>.from(item?.modifierIds ?? []);
     final allGroups = _mergedModifiers();
 
-    await showDialog(
+    await showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: Text(item == null ? 'Thêm món mới' : 'Sửa: ${item.name}'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    _buildDishThumb(imgData, size: 64),
-                    const SizedBox(width: 10),
-                    Expanded(
+        builder: (ctx, setD) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(16, 10, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.88),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade400, borderRadius: BorderRadius.circular(99))),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(child: Text(item == null ? 'Thêm món mới' : 'Chỉnh sửa món', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900))),
+                      IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Flexible(
+                    child: SingleChildScrollView(
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              onPressed: () async {
-                                final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 640, maxHeight: 640, imageQuality: 75);
-                                if (picked == null) return;
-                                final bytes = await picked.readAsBytes();
-                                setD(() {
-                                  imgData = 'data:image/jpeg;base64,${base64Encode(bytes)}';
-                                  imgUrlCtrl.clear();
-                                });
-                              },
-                              icon: const Icon(Icons.photo_library_outlined, size: 17),
-                              label: const Text('Chọn ảnh', style: TextStyle(fontSize: 12.5)),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+                            ),
+                            child: Row(
+                              children: [
+                                _buildDishThumb(imgData, size: 74),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    children: [
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: FilledButton.tonalIcon(
+                                          onPressed: () async {
+                                            final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 640, maxHeight: 640, imageQuality: 75);
+                                            if (picked == null) return;
+                                            final bytes = await picked.readAsBytes();
+                                            setD(() {
+                                              imgData = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+                                              imgUrlCtrl.clear();
+                                            });
+                                          },
+                                          icon: const Icon(Icons.photo_library_outlined, size: 17),
+                                          label: const Text('Chọn ảnh từ máy', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      TextField(
+                                        controller: imgUrlCtrl,
+                                        decoration: const InputDecoration(hintText: 'Hoặc dán link ảnh...'),
+                                        onChanged: (v) => setD(() => imgData = v.trim()),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          TextField(
-                            controller: imgUrlCtrl,
-                            decoration: const InputDecoration(labelText: 'Hoặc link ảnh...', isDense: true),
-                            onChanged: (v) => setD(() => imgData = v.trim()),
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<String>(
+                            value: catId,
+                            decoration: const InputDecoration(labelText: 'Danh mục'),
+                            items: [for (final c in kBaseCategories) DropdownMenuItem(value: c.id, child: Text(c.name))],
+                            onChanged: (v) { if (v != null) setD(() => catId = v); },
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên món')),
+                          const SizedBox(height: 10),
+                          TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá bán (VNĐ)')),
+                          const SizedBox(height: 10),
+                          TextField(controller: descCtrl, maxLines: 2, decoration: const InputDecoration(labelText: 'Mô tả món (không bắt buộc)')),
+                          const SizedBox(height: 14),
+                          const Text('Gắn nhóm tuỳ chọn / Topping', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                          const SizedBox(height: 6),
+                          Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+                            ),
+                            child: Column(
+                              children: [
+                                for (final g in allGroups.entries)
+                                  CheckboxListTile(
+                                    dense: true,
+                                    activeColor: const Color(0xFF00B14F),
+                                    title: Text(g.value.name, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                                    value: mods.contains(g.key),
+                                    onChanged: (v) => setD(() { if (v == true) mods.add(g.key); else mods.remove(g.key); }),
+                                  ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  value: catId,
-                  items: [for (final c in kBaseCategories) DropdownMenuItem(value: c.id, child: Text(c.name))],
-                  onChanged: (v) { if (v != null) setD(() => catId = v); },
-                ),
-                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên món')),
-                TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá bán')),
-                TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Mô tả')),
-                const SizedBox(height: 8),
-                for (final g in allGroups.entries)
-                  CheckboxListTile(
-                    dense: true,
-                    title: Text(g.value.name, style: const TextStyle(fontSize: 13)),
-                    value: mods.contains(g.key),
-                    onChanged: (v) => setD(() { if (v == true) mods.add(g.key); else mods.remove(g.key); }),
                   ),
-              ],
-            ),
-          ),
-          actions: [
-            if (item != null)
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: const Color(0xFFDC2626)),
-                onPressed: () async {
-                  final ok = await showDialog<bool>(
-                    context: ctx,
-                    builder: (c2) => AlertDialog(
-                      title: const Text('Xóa món?'),
-                      content: Text('Xóa "${item.name}" khỏi thực đơn?'),
-                      actions: [
-                        TextButton(onPressed: () => Navigator.pop(c2, false), child: const Text('Hủy')),
-                        FilledButton(style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)), onPressed: () => Navigator.pop(c2, true), child: const Text('Xóa')),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      if (item != null) ...[
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFDC2626),
+                            side: const BorderSide(color: Color(0xFFFCA5A5)),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          onPressed: () async {
+                            final ok = await showDialog<bool>(
+                              context: ctx,
+                              builder: (c2) => AlertDialog(
+                                title: const Text('Xóa món?'),
+                                content: Text('Xóa "${item.name}" khỏi thực đơn?'),
+                                actions: [
+                                  TextButton(onPressed: () => Navigator.pop(c2, false), child: const Text('Hủy')),
+                                  FilledButton(style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)), onPressed: () => Navigator.pop(c2, true), child: const Text('Xóa')),
+                                ],
+                              ),
+                            );
+                            if (ok != true) return;
+                            if (item.isCustom) {
+                              await FirebaseFirestore.instance.collection('menu_items').doc(item.id).delete();
+                            } else {
+                              await FirebaseFirestore.instance.collection('menu_items').doc(item.id).set({'deleted': true, 'available': false}, SetOptions(merge: true));
+                            }
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                          icon: const Icon(Icons.delete_outline, size: 18),
+                          label: const Text('Xóa', style: TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                        const SizedBox(width: 10),
                       ],
-                    ),
-                  );
-                  if (ok != true) return;
-                  if (item.isCustom) {
-                    await FirebaseFirestore.instance.collection('menu_items').doc(item.id).delete();
-                  } else {
-                    await FirebaseFirestore.instance.collection('menu_items').doc(item.id).set({'deleted': true, 'available': false}, SetOptions(merge: true));
-                  }
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-                child: const Text('Xóa món'),
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF00B14F),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          onPressed: () async {
+                            final n = nameCtrl.text.trim();
+                            final p = int.tryParse(priceCtrl.text.trim()) ?? 0;
+                            if (n.isEmpty || p <= 0) return;
+                            final id = item?.id ?? 'custom-${DateTime.now().millisecondsSinceEpoch}';
+                            await FirebaseFirestore.instance.collection('menu_items').doc(id).set({
+                              'id': id,
+                              'name': n,
+                              'price': p,
+                              'categoryId': catId,
+                              'description': descCtrl.text.trim(),
+                              if (imgData.isNotEmpty) 'image': imgData,
+                              'modifierIds': mods.toList(),
+                              'available': item?.available ?? true,
+                              if (item == null || item.isCustom) 'isCustom': true,
+                            }, SetOptions(merge: true));
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                          child: const Text('Lưu món', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
-            FilledButton(
-              onPressed: () async {
-                final n = nameCtrl.text.trim();
-                final p = int.tryParse(priceCtrl.text.trim()) ?? 0;
-                if (n.isEmpty || p <= 0) return;
-                final id = item?.id ?? 'custom-${DateTime.now().millisecondsSinceEpoch}';
-                await FirebaseFirestore.instance.collection('menu_items').doc(id).set({
-                  'id': id,
-                  'name': n,
-                  'price': p,
-                  'categoryId': catId,
-                  'description': descCtrl.text.trim(),
-                  if (imgData.isNotEmpty) 'image': imgData,
-                  'modifierIds': mods.toList(),
-                  'available': item?.available ?? true,
-                  if (item == null || item.isCustom) 'isCustom': true,
-                }, SetOptions(merge: true));
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
-              child: const Text('Lưu'),
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -2324,125 +2487,186 @@ class _HomePageState extends State<HomePage> {
         .map((o) => <String, dynamic>{'name': o.name, 'price': o.price, 'available': o.available})
         .toList();
 
-    await showDialog(
+    await showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setD) => AlertDialog(
-          title: Text(isNew ? 'Thêm nhóm tuỳ chọn' : 'Sửa nhóm: ${existing?.name ?? gid}'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: SingleChildScrollView(
+        builder: (ctx, setD) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final borderCol = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+          final boxBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
+          return Padding(
+            padding: EdgeInsets.fromLTRB(16, 10, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.88),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên nhóm (VD: Topping, Sốt chấm...)')),
-                  const SizedBox(height: 8),
+                  Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade400, borderRadius: BorderRadius.circular(99))),
+                  const SizedBox(height: 10),
                   Row(
                     children: [
-                      Expanded(
-                        child: SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          title: const Text('Bắt buộc', style: TextStyle(fontSize: 13)),
-                          value: req,
-                          onChanged: (v) => setD(() => req = v),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      SizedBox(
-                        width: 78,
-                        child: TextField(controller: maxCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Tối đa', isDense: true)),
-                      ),
+                      Expanded(child: Text(isNew ? 'Thêm nhóm tuỳ chọn' : 'Tuỳ chọn nhóm', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900))),
+                      IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Các lựa chọn:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                      TextButton.icon(
-                        onPressed: () => setD(() => opts.add({'name': '', 'price': 0, 'available': true})),
-                        icon: const Icon(Icons.add, size: 16),
-                        label: const Text('Thêm'),
-                      ),
-                    ],
-                  ),
-                  for (int i = 0; i < opts.length; i++)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Row(
+                  const SizedBox(height: 6),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            flex: 3,
-                            child: TextFormField(
-                              initialValue: opts[i]['name']?.toString() ?? '',
-                              decoration: const InputDecoration(hintText: 'Tên', isDense: true, border: OutlineInputBorder()),
-                              onChanged: (v) => opts[i]['name'] = v,
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(color: boxBg, borderRadius: BorderRadius.circular(16), border: Border.all(color: borderCol)),
+                            child: Column(
+                              children: [
+                                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên nhóm (VD: Topping, Sốt chấm...)')),
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: SwitchListTile(
+                                        contentPadding: EdgeInsets.zero,
+                                        dense: true,
+                                        activeColor: const Color(0xFF00B14F),
+                                        title: const Text('Bắt buộc chọn', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+                                        value: req,
+                                        onChanged: (v) => setD(() => req = v),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    SizedBox(
+                                      width: 96,
+                                      child: TextField(controller: maxCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Tối đa')),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            flex: 2,
-                            child: TextFormField(
-                              initialValue: '${opts[i]['price'] ?? 0}',
-                              keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(hintText: 'Giá', isDense: true, border: OutlineInputBorder()),
-                              onChanged: (v) => opts[i]['price'] = int.tryParse(v.trim()) ?? 0,
+                          const SizedBox(height: 14),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text('Các lựa chọn (${opts.length})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                              FilledButton.tonalIcon(
+                                onPressed: () => setD(() => opts.add({'name': '', 'price': 0, 'available': true})),
+                                icon: const Icon(Icons.add, size: 17),
+                                label: const Text('Thêm lựa chọn', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          for (int i = 0; i < opts.length; i++)
+                            Container(
+                              key: ValueKey('opt_${i}_${opts.length}'),
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(color: boxBg, borderRadius: BorderRadius.circular(14), border: Border.all(color: borderCol)),
+                              child: Column(
+                                children: [
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: TextFormField(
+                                          initialValue: opts[i]['name']?.toString() ?? '',
+                                          decoration: const InputDecoration(labelText: 'Tên lựa chọn'),
+                                          onChanged: (v) => opts[i]['name'] = v,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      IconButton(
+                                        icon: const Icon(Icons.delete_outline, color: Color(0xFFDC2626), size: 20),
+                                        onPressed: () => setD(() => opts.removeAt(i)),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: TextFormField(
+                                          initialValue: '${opts[i]['price'] ?? 0}',
+                                          keyboardType: TextInputType.number,
+                                          decoration: const InputDecoration(labelText: 'Giá thêm (VNĐ)'),
+                                          onChanged: (v) => opts[i]['price'] = int.tryParse(v.trim()) ?? 0,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Text(opts[i]['available'] != false ? 'Đang bán' : 'Tạm hết', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: opts[i]['available'] != false ? const Color(0xFF00B14F) : Colors.grey)),
+                                      Switch(
+                                        activeColor: const Color(0xFF00B14F),
+                                        value: opts[i]['available'] != false,
+                                        onChanged: (v) => setD(() => opts[i]['available'] = v),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          Switch(
-                            value: opts[i]['available'] != false,
-                            onChanged: (v) => setD(() => opts[i]['available'] = v),
-                          ),
-                          IconButton(
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(),
-                            icon: const Icon(Icons.close, size: 18, color: Colors.red),
-                            onPressed: () => setD(() => opts.removeAt(i)),
-                          ),
                         ],
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      if (!isNew) ...[
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFFDC2626),
+                            side: const BorderSide(color: Color(0xFFFCA5A5)),
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          onPressed: () async {
+                            await FirebaseFirestore.instance.collection('menu_modifiers').doc(gid).set({'deleted': true}, SetOptions(merge: true));
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                          icon: const Icon(Icons.delete_outline, size: 18),
+                          label: const Text('Xóa', style: TextStyle(fontWeight: FontWeight.w800)),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF00B14F),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          ),
+                          onPressed: () async {
+                            final n = nameCtrl.text.trim();
+                            if (n.isEmpty) return;
+                            final id = gid ?? 'grp-${DateTime.now().millisecondsSinceEpoch}';
+                            final cleanOpts = opts
+                                .where((o) => (o['name']?.toString().trim() ?? '').isNotEmpty)
+                                .map((o) => {'name': o['name'].toString().trim(), 'price': (o['price'] as num? ?? 0).toInt(), 'available': o['available'] != false})
+                                .toList();
+                            await FirebaseFirestore.instance.collection('menu_modifiers').doc(id).set({
+                              'id': id,
+                              'name': n,
+                              'required': req,
+                              'minSelect': req ? 1 : 0,
+                              'maxSelect': max(1, int.tryParse(maxCtrl.text.trim()) ?? 1),
+                              'allowQuantity': existing?.allowQuantity ?? false,
+                              'options': cleanOpts,
+                              'deleted': false,
+                            }, SetOptions(merge: true));
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          },
+                          child: const Text('Lưu nhóm', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),
-          ),
-          actions: [
-            if (!isNew)
-              TextButton(
-                style: TextButton.styleFrom(foregroundColor: const Color(0xFFDC2626)),
-                onPressed: () async {
-                  await FirebaseFirestore.instance.collection('menu_modifiers').doc(gid).set({'deleted': true}, SetOptions(merge: true));
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-                child: const Text('Xóa nhóm'),
-              ),
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
-            FilledButton(
-              onPressed: () async {
-                final n = nameCtrl.text.trim();
-                if (n.isEmpty) return;
-                final id = gid ?? 'grp-${DateTime.now().millisecondsSinceEpoch}';
-                final cleanOpts = opts
-                    .where((o) => (o['name']?.toString().trim() ?? '').isNotEmpty)
-                    .map((o) => {'name': o['name'].toString().trim(), 'price': (o['price'] as num? ?? 0).toInt(), 'available': o['available'] != false})
-                    .toList();
-                await FirebaseFirestore.instance.collection('menu_modifiers').doc(id).set({
-                  'id': id,
-                  'name': n,
-                  'required': req,
-                  'minSelect': req ? 1 : 0,
-                  'maxSelect': max(1, int.tryParse(maxCtrl.text.trim()) ?? 1),
-                  'allowQuantity': existing?.allowQuantity ?? false,
-                  'options': cleanOpts,
-                  'deleted': false,
-                }, SetOptions(merge: true));
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
-              child: const Text('Lưu'),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
