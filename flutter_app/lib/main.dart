@@ -351,9 +351,7 @@ class _HomePageState extends State<HomePage> {
       map[id] = ModifierGroup(
         id: g.id,
         name: g.name,
-        ruleSummary: g.ruleSummary,
         required: g.required,
-        minSelect: g.minSelect,
         maxSelect: g.maxSelect,
         allowQuantity: g.allowQuantity,
         options: g.options.map((o) => ModifierOption(o.name, o.price)).toList(),
@@ -370,9 +368,7 @@ class _HomePageState extends State<HomePage> {
         map[id] = ModifierGroup(
           id: id,
           name: raw['name']?.toString() ?? id,
-          ruleSummary: raw['ruleSummary']?.toString() ?? '',
           required: raw['required'] == true,
-          minSelect: (raw['minSelect'] as num? ?? 0).toInt(),
           maxSelect: (raw['maxSelect'] as num? ?? 10).toInt(),
           allowQuantity: raw['allowQuantity'] == true,
           options: opts,
@@ -607,16 +603,17 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
-  List<MenuCategory> _mergedCategories({bool includeHidden = false}) {
-    final cats = <MenuCategory>[];
+  List<MenuCategoryData> _mergedCategories({bool includeHidden = false}) {
+    final cats = <MenuCategoryData>[];
     for (final c in kBaseCategories) {
-      final items = <MenuItem>[];
+      final items = <MenuItemData>[];
       for (final item in c.items) {
         final ov = _menuOverrides[item.id];
         final avail = ov != null ? (ov['available'] != false) : true;
         if (!includeHidden && !avail) continue;
-        items.add(MenuItem(
+        items.add(MenuItemData(
           id: item.id,
+          categoryId: c.id,
           name: ov?['name']?.toString() ?? item.name,
           price: (ov?['price'] as num?)?.toInt() ?? item.price,
           description: ov?['description']?.toString() ?? item.description,
@@ -629,8 +626,9 @@ class _HomePageState extends State<HomePage> {
           final avail = ov['available'] != false;
           if (!includeHidden && !avail) return;
           if (!items.any((x) => x.id == id)) {
-            items.add(MenuItem(
+            items.add(MenuItemData(
               id: id,
+              categoryId: c.id,
               name: ov['name']?.toString() ?? id,
               price: (ov['price'] as num? ?? 0).toInt(),
               description: ov['description']?.toString() ?? '',
@@ -642,7 +640,7 @@ class _HomePageState extends State<HomePage> {
         }
       });
       if (includeHidden || items.isNotEmpty) {
-        cats.add(MenuCategory(id: c.id, name: c.name, items: items));
+        cats.add(MenuCategoryData(c.id, c.name, items));
       }
     }
     return cats;
@@ -1529,7 +1527,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _onTapPosItem(MenuItem item) async {
+  Future<void> _onTapPosItem(MenuItemData item) async {
     if (item.modifierIds.isEmpty) {
       setState(() {
         final idx = _posCart.indexWhere((c) => c.id == item.id && c.modifiers.isEmpty && c.note.isEmpty);
@@ -1563,7 +1561,7 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 8),
                 for (final gid in item.modifierIds)
                   if (modGroups[gid] != null) ...[
-                    Text('${modGroups[gid]!.name} (${modGroups[gid]!.ruleSummary})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    Text('${modGroups[gid]!.name} (${modGroups[gid]!.required ? "Bắt buộc" : "Tối đa ${modGroups[gid]!.maxSelect}"})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
                     for (final opt in modGroups[gid]!.options)
                       CheckboxListTile(
                         dense: true,
@@ -1915,7 +1913,7 @@ class _HomePageState extends State<HomePage> {
               );
             }),
           ],
-        ] else ...[
+        ] else if (_menuSubTab == 'groups') ...[
           for (final entry in modGroups.entries)
             Card(
               margin: const EdgeInsets.only(bottom: 8),
@@ -1940,7 +1938,7 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
             ),
-        ] else ...[
+        ] else if (_menuSubTab == 'groups') ...[
           Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
@@ -1992,7 +1990,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Future<void> _openDishEditDialog(MenuItem? item, {String? defaultCatId}) async {
+  Future<void> _openDishEditDialog(MenuItemData? item, {String? defaultCatId}) async {
     final nameCtrl = TextEditingController(text: item?.name ?? '');
     final priceCtrl = TextEditingController(text: item != null ? '${item.price}' : '');
     final descCtrl = TextEditingController(text: item?.description ?? '');
