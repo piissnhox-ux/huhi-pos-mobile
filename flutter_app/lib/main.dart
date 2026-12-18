@@ -1629,7 +1629,7 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   if (_posCart.isNotEmpty)
                     ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.30),
+                      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.25),
                       child: ListView.builder(
                         shrinkWrap: true,
                         itemCount: _posCart.length,
