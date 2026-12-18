@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:ui';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/cupertino.dart';
@@ -72,6 +73,11 @@ Future<void> main() async {
 }
 
 String fmtVnd(num amount) => '${NumberFormat('#,###', 'vi_VN').format(amount)} đ';
+
+String hashStaffPass(String username, String password) {
+  final raw = 'huhi_staff:${username.trim().toLowerCase()}:$password';
+  return sha256.convert(utf8.encode(raw)).toString();
+}
 
 String vnDayKey([int offsetDays = 0]) {
   final vnNow = DateTime.now().toUtc().add(Duration(hours: 7, days: offsetDays));
@@ -171,6 +177,21 @@ class HuhiBepApp extends StatelessWidget {
                       return const Scaffold(body: Center(child: CircularProgressIndicator()));
                     }
                     final user = snap.data;
+                    if (user != null && user.isAnonymous) {
+                      return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                        stream: FirebaseFirestore.instance.collection('staff_sessions').doc(user.uid).snapshots(),
+                        builder: (context, sSnap) {
+                          if (sSnap.connectionState == ConnectionState.waiting) {
+                            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+                          }
+                          if (sSnap.hasData && sSnap.data!.exists) {
+                            final uname = sSnap.data!.data()?['username']?.toString();
+                            return HomePage(user: user, staffUsername: uname);
+                          }
+                          return const LoginPage();
+                        },
+                      );
+                    }
                     if (user == null || !kStaffEmails.contains(user.email)) {
                       return LoginPage(
                         unauthorizedEmail: (user != null && !kStaffEmails.contains(user.email)) ? user.email : null,
@@ -207,11 +228,11 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
-  Future<void> _signInWithEmail() async {
-    final email = _emailCtrl.text.trim();
+  Future<void> _signInWithStaff() async {
+    final uname = _emailCtrl.text.trim().toLowerCase();
     final pass = _passCtrl.text;
-    if (email.isEmpty || pass.isEmpty) {
-      setState(() => _err = 'Vui lòng nhập đầy đủ Email và Mật khẩu.');
+    if (uname.isEmpty || pass.isEmpty) {
+      setState(() => _err = 'Vui lòng nhập đầy đủ Tên đăng nhập và Mật khẩu.');
       return;
     }
     setState(() {
@@ -219,9 +240,21 @@ class _LoginPageState extends State<LoginPage> {
       _err = null;
     });
     try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(email: email, password: pass);
+      final passHash = hashStaffPass(uname, pass);
+      final cred = await FirebaseAuth.instance.signInAnonymously();
+      final uid = cred.user?.uid;
+      if (uid == null) throw Exception('Không tạo được phiên đăng nhập.');
+      await FirebaseFirestore.instance.collection('staff_sessions').doc(uid).set({
+        'username': uname,
+        'passHash': passHash,
+        'displayName': uname,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
     } catch (e) {
-      setState(() => _err = 'Đăng nhập Email thất bại: $e');
+      await FirebaseAuth.instance.signOut().catchError((_) {});
+      if (mounted) {
+        setState(() => _err = 'Sai tên đăng nhập hoặc mật khẩu (hoặc tài khoản đã bị khóa).');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -264,7 +297,7 @@ class _LoginPageState extends State<LoginPage> {
       }
     } catch (e) {
       setState(() {
-        _err = 'Đăng nhập Google thất bại ($e). Nếu dùng Huawei/MicroG hãy thử đăng nhập bằng Email & Mật khẩu bên dưới.';
+        _err = 'Đăng nhập Google thất bại ($e). Nếu dùng Huawei / MicroG hãy đăng nhập bằng tài khoản nhân viên bên dưới.';
         _showEmailForm = true;
       });
     } finally {
@@ -319,14 +352,13 @@ class _LoginPageState extends State<LoginPage> {
                   const SizedBox(height: 10),
                   TextButton(
                     onPressed: _busy ? null : () => setState(() => _showEmailForm = !_showEmailForm),
-                    child: Text(_showEmailForm ? 'Ẩn đăng nhập Email' : 'Dùng Huawei / MicroG? Đăng nhập bằng Email', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    child: Text(_showEmailForm ? 'Ẩn đăng nhập nhân viên' : 'Đăng nhập nhân viên (Huawei / MicroG)', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                   ),
                   if (_showEmailForm) ...[
                     const SizedBox(height: 8),
                     TextField(
                       controller: _emailCtrl,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: const InputDecoration(labelText: 'Email nhân viên'),
+                      decoration: const InputDecoration(labelText: 'Tên đăng nhập (VD: bep1)'),
                     ),
                     const SizedBox(height: 8),
                     TextField(
@@ -335,34 +367,12 @@ class _LoginPageState extends State<LoginPage> {
                       decoration: const InputDecoration(labelText: 'Mật khẩu'),
                     ),
                     const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () async {
-                                  final em = _emailCtrl.text.trim();
-                                  if (em.isEmpty) {
-                                    setState(() => _err = 'Nhập Email trước rồi bấm Gửi link đặt mật khẩu.');
-                                    return;
-                                  }
-                                  try {
-                                    await FirebaseAuth.instance.sendPasswordResetEmail(email: em);
-                                    if (mounted) setState(() => _err = 'Đã gửi link đặt mật khẩu tới $em (kiểm tra hộp thư/Spam).');
-                                  } catch (e) {
-                                    if (mounted) setState(() => _err = 'Lỗi gửi email: $e');
-                                  }
-                                },
-                          child: const Text('Đặt/Quên MK?', style: TextStyle(fontSize: 12)),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: FilledButton.tonal(
-                            onPressed: _busy ? null : _signInWithEmail,
-                            child: const Text('Đăng nhập Email', style: TextStyle(fontWeight: FontWeight.bold)),
-                          ),
-                        ),
-                      ],
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.tonal(
+                        onPressed: _busy ? null : _signInWithStaff,
+                        child: const Text('Đăng nhập nhân viên', style: TextStyle(fontWeight: FontWeight.bold)),
+                      ),
                     ),
                   ],
                   if (_err != null || warn != null) ...[
@@ -416,7 +426,8 @@ class _PosCommand {
 
 class HomePage extends StatefulWidget {
   final User user;
-  const HomePage({super.key, required this.user});
+  final String? staffUsername;
+  const HomePage({super.key, required this.user, this.staffUsername});
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -459,6 +470,9 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription? _subMods;
   StreamSubscription? _subHours;
   StreamSubscription? _subGift;
+  StreamSubscription? _subStaff;
+  List<Map<String, dynamic>> _staffAccounts = [];
+  bool get _isAdmin => !widget.user.isAnonymous && kStaffEmails.contains(widget.user.email);
 
   // POS / Edit order state
   Map<String, dynamic>? _editingOrder;
@@ -689,6 +703,14 @@ class _HomePageState extends State<HomePage> {
         });
       }
     });
+
+    if (_isAdmin) {
+      _subStaff = FirebaseFirestore.instance.collection('staff_accounts').snapshots().listen((snap) {
+        if (mounted) {
+          setState(() => _staffAccounts = snap.docs.map((d) => {'id': d.id, ...d.data()}).toList());
+        }
+      });
+    }
   }
 
   Future<void> _loadRangeOrders(String period) async {
@@ -753,6 +775,7 @@ class _HomePageState extends State<HomePage> {
     _subMods?.cancel();
     _subHours?.cancel();
     _subGift?.cancel();
+    _subStaff?.cancel();
     _player.dispose();
     _tts.stop();
     _posCustCtrl.dispose();
@@ -3108,7 +3131,10 @@ class _HomePageState extends State<HomePage> {
                 ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.asset('assets/icon.png', width: 58, height: 58)),
                 const SizedBox(height: 8),
                 const Text('Hủ Hỉ · Đậu Hủ Trứng Bắc Thảo', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
-                Text(widget.user.email ?? '', style: const TextStyle(color: Colors.grey, fontSize: 12.5)),
+                Text(
+                  widget.staffUsername != null ? 'Nhân viên: @${widget.staffUsername}' : (widget.user.email ?? ''),
+                  style: const TextStyle(color: Colors.grey, fontSize: 12.5),
+                ),
               ],
             ),
           ),
@@ -3201,13 +3227,119 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
+        if (_isAdmin) ...[
+          const SizedBox(height: 10),
+          Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Expanded(child: Text('👥 Quản lý nhân viên (Username / MK)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14))),
+                      FilledButton.tonalIcon(
+                        onPressed: _openAddStaffDialog,
+                        icon: const Icon(Icons.person_add_alt_1, size: 17),
+                        label: const Text('Thêm'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  if (_staffAccounts.isEmpty)
+                    const Text('Chưa có tài khoản nhân viên nào.', style: TextStyle(color: Colors.grey, fontSize: 12.5))
+                  else
+                    for (final st in _staffAccounts)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(st['displayName']?.toString() ?? st['username']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text('@${st['username']} · ${st['active'] != false ? 'Đang hoạt động' : 'Đã khóa'}', style: const TextStyle(fontSize: 12)),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Switch(
+                              value: st['active'] != false,
+                              onChanged: (v) => FirebaseFirestore.instance.collection('staff_accounts').doc(st['id']).update({'active': v}),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline, color: Color(0xFFDC2626), size: 20),
+                              onPressed: () => FirebaseFirestore.instance.collection('staff_accounts').doc(st['id']).delete(),
+                            ),
+                          ],
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ),
+        ],
         const SizedBox(height: 14),
         FilledButton.tonal(
           style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFEE2E2), foregroundColor: const Color(0xFFB91C1C), padding: const EdgeInsets.symmetric(vertical: 14)),
-          onPressed: () => FirebaseAuth.instance.signOut(),
+          onPressed: () async {
+            if (widget.user.isAnonymous) {
+              await FirebaseFirestore.instance.collection('staff_sessions').doc(widget.user.uid).delete().catchError((_) {});
+            }
+            await FirebaseAuth.instance.signOut();
+          },
           child: const Text('Đăng xuất', style: TextStyle(fontWeight: FontWeight.bold)),
         ),
       ],
+    );
+  }
+
+  Future<void> _openAddStaffDialog() async {
+    final nameCtrl = TextEditingController();
+    final userCtrl = TextEditingController();
+    final passCtrl = TextEditingController();
+    String? err;
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('Thêm tài khoản nhân viên'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên hiển thị (VD: Bếp 1)')),
+              const SizedBox(height: 8),
+              TextField(controller: userCtrl, decoration: const InputDecoration(labelText: 'Tên đăng nhập (VD: bep1)')),
+              const SizedBox(height: 8),
+              TextField(controller: passCtrl, decoration: const InputDecoration(labelText: 'Mật khẩu (>= 3 ký tự)')),
+              if (err != null) ...[
+                const SizedBox(height: 8),
+                Text(err!, style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.bold)),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+            FilledButton(
+              onPressed: () async {
+                final dn = nameCtrl.text.trim();
+                final un = userCtrl.text.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9._-]'), '');
+                final pw = passCtrl.text;
+                if (un.length < 2 || pw.length < 3) {
+                  setD(() => err = 'Username >= 2 ký tự (không dấu) và mật khẩu >= 3 ký tự.');
+                  return;
+                }
+                await FirebaseFirestore.instance.collection('staff_accounts').doc(un).set({
+                  'username': un,
+                  'displayName': dn.isEmpty ? un : dn,
+                  'passHash': hashStaffPass(un, pw),
+                  'active': true,
+                  'createdAt': FieldValue.serverTimestamp(),
+                });
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Lưu'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
