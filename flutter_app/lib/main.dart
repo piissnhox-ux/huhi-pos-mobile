@@ -1568,16 +1568,41 @@ class _HomePageState extends State<HomePage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset('assets/qr-meme-bg.png', height: 110, fit: BoxFit.contain),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.grey.shade300)),
-                child: Image.network(vietQrUrl(total, code), width: 220, height: 220),
+              SizedBox(
+                width: 280,
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: LayoutBuilder(
+                      builder: (_, box) {
+                        final w = box.maxWidth;
+                        return Stack(
+                          children: [
+                            Positioned.fill(child: Image.asset('assets/qr-meme-bg.png', fit: BoxFit.cover)),
+                            Positioned(
+                              left: w * 0.045,
+                              top: w * 0.16,
+                              width: w * 0.48,
+                              height: w * 0.48,
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
+                                child: Image.network(vietQrUrl(total, code), fit: BoxFit.contain),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                ),
               ),
-              const SizedBox(height: 8),
-              const Text('HO KINH DOANH HUHI · MB 9917653391', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
-              Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFF2563EB))),
+              const SizedBox(height: 10),
+              const Text('MB Bank · 9917653391', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+              const Text('HO KINH DOANH HUHI', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+              const SizedBox(height: 2),
+              Text('${fmtVnd(total)} · ND: HUHI $code', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: Color(0xFF2563EB))),
             ],
           ),
         ),
