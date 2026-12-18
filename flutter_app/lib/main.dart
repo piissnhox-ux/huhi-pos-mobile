@@ -3205,11 +3205,27 @@ class _HomePageState extends State<HomePage> {
                   subtitle: const Text('Tắt tiết kiệm pin để nhận đơn khi ẩn app / trên màn hình xe', style: TextStyle(fontSize: 12)),
                   trailing: FilledButton.tonal(
                     onPressed: () async {
+                      bool opened = false;
                       try {
-                        await const MethodChannel('com.huhi.bep/background').invokeMethod('requestIgnoreBattery');
+                        opened = await const MethodChannel('com.huhi.bep/background').invokeMethod<bool>('requestIgnoreBattery') ?? false;
                       } catch (_) {}
+                      if (!opened && context.mounted) {
+                        showDialog(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('Bật chạy ngầm trên xe BYD'),
+                            content: const Text(
+                              'Hệ thống IVI của xe BYD khóa mở cài đặt trực tiếp từ app. Bạn bật thủ công 1 lần theo đúng 2 bước sau:\n\n'
+                              '1. Vào Cài đặt xe → Hệ thống (Chung) → Ứng dụng → Tắt tự khởi động.\n'
+                              '2. Tìm "HUHI POS" và GẠT TẮT (màu xám) — trên xe BYD, tắt "Tắt tự khởi động" nghĩa là CHO PHÉP app chạy ngầm & tự khởi động.\n\n'
+                              'App đã có sẵn dịch vụ chạy ngầm (Foreground Service) hoạt động liên tục.',
+                            ),
+                            actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đã hiểu'))],
+                          ),
+                        );
+                      }
                     },
-                    child: const Text('Mở cài đặt'),
+                    child: const Text('Hướng dẫn'),
                   ),
                 ),
               ],

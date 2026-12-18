@@ -148,41 +148,34 @@ jobs:
                           'import android.content.Intent\n'
                           'import android.net.Uri\n'
                           'import android.os.Build\n'
+                          'import android.os.Bundle\n'
                           'import android.os.PowerManager\n'
                           'import android.provider.Settings\n'
                           'import io.flutter.embedding.android.FlutterActivity\n'
                           'import io.flutter.embedding.engine.FlutterEngine\n'
                           'import io.flutter.plugin.common.MethodChannel\n\n'
                           'class MainActivity : FlutterActivity() {\n'
+                          '    override fun onCreate(savedInstanceState: Bundle?) {\n'
+                          '        super.onCreate(savedInstanceState)\n'
+                          '        try {\n'
+                          '            val svc = Intent(this, HuhiKeepAliveService::class.java)\n'
+                          '            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc) else startService(svc)\n'
+                          '        } catch (_: Exception) {}\n'
+                          '    }\n\n'
                           '    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n'
                           '        super.configureFlutterEngine(flutterEngine)\n'
                           '        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.huhi.bep/background").setMethodCallHandler { call, result ->\n'
                           '            when (call.method) {\n'
                           '                "requestIgnoreBattery" -> {\n'
                           '                    try {\n'
-                          '                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {\n'
-                          '                            val pm = getSystemService(POWER_SERVICE) as PowerManager\n'
-                          '                            if (!pm.isIgnoringBatteryOptimizations(packageName)) {\n'
-                          '                                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))\n'
-                          '                                startActivity(intent)\n'
-                          '                            } else {\n'
-                          '                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))\n'
-                          '                                startActivity(intent)\n'
-                          '                            }\n'
+                          '                        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))\n'
+                          '                        if (intent.resolveActivity(packageManager) != null) {\n'
+                          '                            startActivity(intent)\n'
+                          '                            result.success(true)\n'
+                          '                        } else {\n'
+                          '                            result.success(false)\n'
                           '                        }\n'
-                          '                        result.success(true)\n'
-                          '                    } catch (e: Exception) {\n'
-                          '                        try {\n'
-                          '                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))\n'
-                          '                        } catch (_: Exception) {}\n'
-                          '                        result.success(false)\n'
-                          '                    }\n'
-                          '                }\n'
-                          '                "openAppSettings" -> {\n'
-                          '                    try {\n'
-                          '                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))\n'
-                          '                        result.success(true)\n'
-                          '                    } catch (e: Exception) {\n'
+                          '                    } catch (_: Exception) {\n'
                           '                        result.success(false)\n'
                           '                    }\n'
                           '                }\n'
@@ -193,6 +186,66 @@ jobs:
                           '}\n'
                       )
                       (dst_dir / "MainActivity.kt").write_text(kt_code)
+                      svc_code = (
+                          'package com.huhi.bep\n\n'
+                          'import android.app.Notification\n'
+                          'import android.app.NotificationChannel\n'
+                          'import android.app.NotificationManager\n'
+                          'import android.app.PendingIntent\n'
+                          'import android.app.Service\n'
+                          'import android.content.Intent\n'
+                          'import android.os.Build\n'
+                          'import android.os.IBinder\n'
+                          'import android.os.PowerManager\n\n'
+                          'class HuhiKeepAliveService : Service() {\n'
+                          '    private var wakeLock: PowerManager.WakeLock? = null\n\n'
+                          '    override fun onCreate() {\n'
+                          '        super.onCreate()\n'
+                          '        val chId = "huhi_fg_service"\n'
+                          '        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {\n'
+                          '            val ch = NotificationChannel(chId, "HUHI POS Chạy ngầm", NotificationManager.IMPORTANCE_LOW)\n'
+                          '            getSystemService(NotificationManager::class.java)?.createNotificationChannel(ch)\n'
+                          '        }\n'
+                          '        val openIntent = packageManager.getLaunchIntentForPackage(packageName)\n'
+                          '        val pi = if (openIntent != null) PendingIntent.getActivity(this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE) else null\n'
+                          '        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, chId) else Notification.Builder(this)\n'
+                          '        builder.setContentTitle("HUHI POS đang chạy ngầm").setContentText("Đang lắng nghe đơn mới & chuyển khoản").setSmallIcon(android.R.drawable.ic_dialog_info)\n'
+                          '        if (pi != null) builder.setContentIntent(pi)\n'
+                          '        startForeground(8888, builder.build())\n'
+                          '        try {\n'
+                          '            val pm = getSystemService(POWER_SERVICE) as PowerManager\n'
+                          '            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "huhi:keepalive")\n'
+                          '            wakeLock?.acquire()\n'
+                          '        } catch (_: Exception) {}\n'
+                          '    }\n\n'
+                          '    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY\n\n'
+                          '    override fun onDestroy() {\n'
+                          '        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) {}\n'
+                          '        super.onDestroy()\n'
+                          '    }\n\n'
+                          '    override fun onBind(intent: Intent?): IBinder? = null\n'
+                          '}\n'
+                      )
+                      (dst_dir / "HuhiKeepAliveService.kt").write_text(svc_code)
+                      boot_code = (
+                          'package com.huhi.bep\n\n'
+                          'import android.content.BroadcastReceiver\n'
+                          'import android.content.Context\n'
+                          'import android.content.Intent\n'
+                          'import android.os.Build\n\n'
+                          'class BootReceiver : BroadcastReceiver() {\n'
+                          '    override fun onReceive(context: Context, intent: Intent) {\n'
+                          '        val action = intent.action ?: return\n'
+                          '        if (action == Intent.ACTION_BOOT_COMPLETED || action == "android.intent.action.QUICKBOOT_POWERON") {\n'
+                          '            try {\n'
+                          '                val svc = Intent(context, HuhiKeepAliveService::class.java)\n'
+                          '                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(svc) else context.startService(svc)\n'
+                          '            } catch (_: Exception) {}\n'
+                          '        }\n'
+                          '    }\n'
+                          '}\n'
+                      )
+                      (dst_dir / "BootReceiver.kt").write_text(boot_code)
                   else:
                       (dst_dir / f"MainActivity.{ext}").write_text(src.read_text().replace("com.huhi.huhi_bep", "com.huhi.bep"))
                   src.unlink()
@@ -209,11 +262,20 @@ jobs:
                   "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
                   "android.permission.RECEIVE_BOOT_COMPLETED",
                   "android.permission.FOREGROUND_SERVICE",
+                  "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
               ):
                   if perm not in mtxt:
                       perms.append(f'<uses-permission android:name="{perm}"/>')
               if perms:
                   mtxt = mtxt.replace("<application", "\n    ".join(perms) + "\n    <application", 1)
+              if "HuhiKeepAliveService" not in mtxt:
+                  svc_decl = (
+                      '\n        <service android:name=".HuhiKeepAliveService" android:exported="false" android:foregroundServiceType="dataSync"/>'
+                      '\n        <receiver android:name=".BootReceiver" android:enabled="true" android:exported="true">'
+                      '<intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.QUICKBOOT_POWERON"/></intent-filter>'
+                      '</receiver>\n    </application>'
+                  )
+                  mtxt = mtxt.replace("</application>", svc_decl, 1)
               mtxt = re.sub(r'android:label="[^"]*"', 'android:label="HUHI POS"', mtxt, count=1)
               mf.write_text(mtxt)
           PY
