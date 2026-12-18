@@ -88,16 +88,18 @@ jobs:
               if Path("huhi-release.p12").exists():
                   import shutil
                   shutil.copy("huhi-release.p12", "android/app/huhi-release.p12")
-                  signing_block = '''    signingConfigs {
-        create("release") {
-            storeFile = file("huhi-release.p12")
-            storeType = "PKCS12"
-            storePassword = "huhihuhi123"
-            keyAlias = System.getenv("HUHI_KEY_ALIAS") ?: ""
-            keyPassword = "huhihuhi123"
-        }
-    }
-    buildTypes {'''
+                  signing_block = (
+                      '    signingConfigs {\n'
+                      '        create("release") {\n'
+                      '            storeFile = file("huhi-release.p12")\n'
+                      '            storeType = "PKCS12"\n'
+                      '            storePassword = "huhihuhi123"\n'
+                      '            keyAlias = System.getenv("HUHI_KEY_ALIAS") ?: ""\n'
+                      '            keyPassword = "huhihuhi123"\n'
+                      '        }\n'
+                      '    }\n'
+                      '    buildTypes {'
+                  )
                   txt = txt.replace("    buildTypes {", signing_block, 1)
                   txt = txt.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
               kts.write_text(txt)
