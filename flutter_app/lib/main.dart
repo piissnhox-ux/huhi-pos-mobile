@@ -364,7 +364,7 @@ class _HomePageState extends State<HomePage> {
 
   // POS / Edit order state
   Map<String, dynamic>? _editingOrder;
-  String _posCatId = kBaseCategories.first.id;
+  String _posCatId = '__best__';
   String _posSearch = '';
   final TextEditingController _posSearchCtrl = TextEditingController();
   final List<CartLine> _posCart = [];
@@ -1640,11 +1640,30 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildPosTab(bool isDark) {
-    final cats = _mergedCategories();
+    final baseCats = _mergedCategories();
+    final soldCounts = <String, int>{};
+    for (final o in [..._orders, ..._rangeOrders]) {
+      if (o['status'] == 'cancelled') continue;
+      for (final it in (o['items'] as List? ?? [])) {
+        if (it['id'] == 'gift-promo' || it['isGift'] == true) continue;
+        final id = it['id']?.toString() ?? '';
+        final nm = it['name']?.toString() ?? '';
+        final qty = (it['qty'] as num? ?? 1).toInt();
+        if (id.isNotEmpty) soldCounts[id] = (soldCounts[id] ?? 0) + qty;
+        if (nm.isNotEmpty) soldCounts[nm] = (soldCounts[nm] ?? 0) + qty;
+      }
+    }
+    final allBaseItems = baseCats.expand((c) => c.items).toList();
+    final bestItems = List<MenuItemData>.from(allBaseItems)
+      ..sort((a, b) => (soldCounts[b.id] ?? soldCounts[b.name] ?? 0).compareTo(soldCounts[a.id] ?? soldCounts[a.name] ?? 0));
+    final cats = [
+      MenuCategoryData('__best__', '🔥 Bán chạy', bestItems.take(12).toList()),
+      ...baseCats,
+    ];
     final activeCat = cats.firstWhere((c) => c.id == _posCatId, orElse: () => cats.first);
     final q = _posSearch.trim().toLowerCase();
     final items = q.isNotEmpty
-        ? cats.expand((c) => c.items).where((i) => i.name.toLowerCase().contains(q)).toList()
+        ? allBaseItems.where((i) => i.name.toLowerCase().contains(q)).toList()
         : activeCat.items;
     final subTotal = _posCart.fold<int>(0, (s, c) => s + c.unitPrice * c.qty);
     final total = max(0, subTotal + _posShippingFee - _posDiscount);
