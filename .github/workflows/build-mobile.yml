@@ -85,6 +85,21 @@ jobs:
                   )
               if "desugar_jdk_libs" not in txt:
                   txt += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+              if Path("huhi-release.p12").exists():
+                  import shutil
+                  shutil.copy("huhi-release.p12", "android/app/huhi-release.p12")
+                  signing_block = '''    signingConfigs {
+        create("release") {
+            storeFile = file("huhi-release.p12")
+            storeType = "PKCS12"
+            storePassword = "huhihuhi123"
+            keyAlias = System.getenv("HUHI_KEY_ALIAS") ?: ""
+            keyPassword = "huhihuhi123"
+        }
+    }
+    buildTypes {'''
+                  txt = txt.replace("    buildTypes {", signing_block, 1)
+                  txt = txt.replace('signingConfig = signingConfigs.getByName("debug")', 'signingConfig = signingConfigs.getByName("release")')
               kts.write_text(txt)
           elif grv.exists():
               txt = grv.read_text()
@@ -141,7 +156,17 @@ jobs:
 
       - name: Build release APK
         working-directory: flutter_app
-        run: flutter build apk --release
+        run: |
+          ALIAS=$(python3 -c '
+          import subprocess
+          out = subprocess.check_output(["keytool", "-list", "-keystore", "huhi-release.p12", "-storetype", "PKCS12", "-storepass", "huhihuhi123"], text=True)
+          for line in out.splitlines():
+              if "PrivateKeyEntry" in line:
+                  print(line.split(",")[0].strip())
+                  break
+          ')
+          echo "HUHI_KEY_ALIAS=$ALIAS" >> $GITHUB_ENV
+          HUHI_KEY_ALIAS="$ALIAS" flutter build apk --release
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
