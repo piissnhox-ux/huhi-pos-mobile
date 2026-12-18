@@ -196,6 +196,36 @@ class LoginPage extends StatefulWidget {
 class _LoginPageState extends State<LoginPage> {
   bool _busy = false;
   String? _err;
+  bool _showEmailForm = false;
+  final TextEditingController _emailCtrl = TextEditingController();
+  final TextEditingController _passCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _signInWithEmail() async {
+    final email = _emailCtrl.text.trim();
+    final pass = _passCtrl.text;
+    if (email.isEmpty || pass.isEmpty) {
+      setState(() => _err = 'Vui lòng nhập đầy đủ Email và Mật khẩu.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+    try {
+      await FirebaseAuth.instance.signInWithEmailAndPassword(email: email, password: pass);
+    } catch (e) {
+      setState(() => _err = 'Đăng nhập Email thất bại: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _signIn() async {
     setState(() {
@@ -204,11 +234,19 @@ class _LoginPageState extends State<LoginPage> {
     });
     try {
       if (defaultTargetPlatform == TargetPlatform.android) {
-        final gs = GoogleSignIn(
-          serverClientId: '1062932761853-3k9vpqdlhs4ginvdafq6k92hc1ebgm28.apps.googleusercontent.com',
-        );
-        await gs.signOut().catchError((_) => null);
-        final account = await gs.signIn();
+        GoogleSignInAccount? account;
+        try {
+          final gs = GoogleSignIn(
+            serverClientId: '1062932761853-3k9vpqdlhs4ginvdafq6k92hc1ebgm28.apps.googleusercontent.com',
+          );
+          await gs.signOut().catchError((_) => null);
+          account = await gs.signIn();
+        } catch (_) {
+          // Fallback for Huawei MicroG where serverClientId causes error 12500
+          final gsNoServer = GoogleSignIn();
+          await gsNoServer.signOut().catchError((_) => null);
+          account = await gsNoServer.signIn();
+        }
         if (account == null) {
           if (mounted) setState(() => _busy = false);
           return;
@@ -225,7 +263,10 @@ class _LoginPageState extends State<LoginPage> {
         await FirebaseAuth.instance.signInWithProvider(provider);
       }
     } catch (e) {
-      setState(() => _err = 'Đăng nhập thất bại: $e');
+      setState(() {
+        _err = 'Đăng nhập Google thất bại ($e). Nếu dùng Huawei/MicroG hãy thử đăng nhập bằng Email & Mật khẩu bên dưới.';
+        _showEmailForm = true;
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -238,46 +279,98 @@ class _LoginPageState extends State<LoginPage> {
         : null;
     return Scaffold(
       body: Center(
-        child: Card(
-          margin: const EdgeInsets.all(24),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: Image.asset('assets/icon.png', width: 74, height: 74),
-                ),
-                const SizedBox(height: 12),
-                const Text('HUHI POS · Bếp & Bán hàng', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 6),
-                const Text(
-                  'Đăng nhập bằng Google để nhận đơn real-time, nghe đọc tiền & quản lý menu.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13),
-                ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF2563EB),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                    ),
-                    onPressed: _busy ? null : _signIn,
-                    child: _busy
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : const Text('Đăng nhập với Google', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Card(
+            margin: EdgeInsets.zero,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Image.asset('assets/icon.png', width: 74, height: 74),
                   ),
-                ),
-                if (_err != null || warn != null) ...[
                   const SizedBox(height: 12),
-                  Text(_err ?? warn!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red, fontSize: 12.5, fontWeight: FontWeight.bold)),
+                  const Text('HUHI POS · Bếp & Bán hàng', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Đăng nhập bằng Google để nhận đơn real-time, nghe đọc tiền & quản lý menu.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF2563EB),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
+                      onPressed: _busy ? null : _signIn,
+                      child: _busy
+                          ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Text('Đăng nhập với Google', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextButton(
+                    onPressed: _busy ? null : () => setState(() => _showEmailForm = !_showEmailForm),
+                    child: Text(_showEmailForm ? 'Ẩn đăng nhập Email' : 'Dùng Huawei / MicroG? Đăng nhập bằng Email', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                  ),
+                  if (_showEmailForm) ...[
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _emailCtrl,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: const InputDecoration(labelText: 'Email nhân viên'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _passCtrl,
+                      obscureText: true,
+                      decoration: const InputDecoration(labelText: 'Mật khẩu'),
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  final em = _emailCtrl.text.trim();
+                                  if (em.isEmpty) {
+                                    setState(() => _err = 'Nhập Email trước rồi bấm Gửi link đặt mật khẩu.');
+                                    return;
+                                  }
+                                  try {
+                                    await FirebaseAuth.instance.sendPasswordResetEmail(email: em);
+                                    if (mounted) setState(() => _err = 'Đã gửi link đặt mật khẩu tới $em (kiểm tra hộp thư/Spam).');
+                                  } catch (e) {
+                                    if (mounted) setState(() => _err = 'Lỗi gửi email: $e');
+                                  }
+                                },
+                          child: const Text('Đặt/Quên MK?', style: TextStyle(fontSize: 12)),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: FilledButton.tonal(
+                            onPressed: _busy ? null : _signInWithEmail,
+                            child: const Text('Đăng nhập Email', style: TextStyle(fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (_err != null || warn != null) ...[
+                    const SizedBox(height: 12),
+                    Text(_err ?? warn!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red, fontSize: 12.5, fontWeight: FontWeight.bold)),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
