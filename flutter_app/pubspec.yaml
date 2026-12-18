@@ -31,5 +31,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/co-don.wav
+    - assets/doi-mon.wav
+    - assets/huy-don.wav
+    - assets/ting.wav
     - assets/qr-meme-bg.png
     - assets/icon.png

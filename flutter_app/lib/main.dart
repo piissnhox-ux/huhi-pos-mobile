@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
+import 'dart:ui';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -18,6 +20,7 @@ const List<String> kStaffEmails = [
 ];
 
 final FlutterLocalNotificationsPlugin kNotif = FlutterLocalNotificationsPlugin();
+final ValueNotifier<ThemeMode> kThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
 
 FirebaseOptions get _firebaseOptions {
   if (defaultTargetPlatform == TargetPlatform.iOS) {
@@ -67,8 +70,8 @@ Future<void> main() async {
 
 String fmtVnd(num amount) => '${NumberFormat('#,###', 'vi_VN').format(amount)} đ';
 
-String vnDayKey() {
-  final vnNow = DateTime.now().toUtc().add(const Duration(hours: 7));
+String vnDayKey([int offsetDays = 0]) {
+  final vnNow = DateTime.now().toUtc().add(Duration(hours: 7, days: offsetDays));
   return '${vnNow.year.toString().padLeft(4, '0')}-${vnNow.month.toString().padLeft(2, '0')}-${vnNow.day.toString().padLeft(2, '0')}';
 }
 
@@ -84,44 +87,66 @@ String vietQrUrl(int amount, String orderCode) {
   return 'https://img.vietqr.io/image/MB-9917653391-qr_only.png?amount=$amount&addInfo=$info&accountName=$name';
 }
 
+String stripDiacritics(String s) {
+  const from = 'àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđÀÁẠẢÃÂẦẤẬẨẪĂẰẮẶẲẴÈÉẸẺẼÊỀẾỆỂỄÌÍỊỈĨÒÓỌỎÕÔỒỐỘỔỖƠỜỚỢỞỠÙÚỤỦŨƯỪỨỰỬỮỲÝỴỶỸĐ';
+  const to = 'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyydAAAAAAAAAAAAAAAAAEEEEEEEEEEEIIIIIOOOOOOOOOOOOOOOOOUUUUUUUUUUUYYYYYD';
+  final buf = StringBuffer();
+  for (final ch in s.split('')) {
+    final idx = from.indexOf(ch);
+    buf.write(idx >= 0 ? to[idx] : ch);
+  }
+  return buf.toString();
+}
+
 class HuhiBepApp extends StatelessWidget {
   final String? initError;
   const HuhiBepApp({super.key, this.initError});
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'HUHI Bếp',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0F766E)),
-        useMaterial3: true,
-        scaffoldBackgroundColor: const Color(0xFFF1F5F9),
-      ),
-      home: initError != null
-          ? Scaffold(
-              body: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(initError!, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: kThemeMode,
+      builder: (_, mode, __) {
+        return MaterialApp(
+          title: 'HUHI Knote',
+          debugShowCheckedModeBanner: false,
+          themeMode: mode,
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB), brightness: Brightness.light),
+            useMaterial3: true,
+            scaffoldBackgroundColor: const Color(0xFFF4F7FF),
+          ),
+          darkTheme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF3B82F6), brightness: Brightness.dark),
+            useMaterial3: true,
+            scaffoldBackgroundColor: const Color(0xFF090D16),
+          ),
+          home: initError != null
+              ? Scaffold(
+                  body: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(initError!, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                )
+              : StreamBuilder<User?>(
+                  stream: FirebaseAuth.instance.authStateChanges(),
+                  builder: (context, snap) {
+                    if (snap.connectionState == ConnectionState.waiting) {
+                      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+                    }
+                    final user = snap.data;
+                    if (user == null || !kStaffEmails.contains(user.email)) {
+                      return LoginPage(
+                        unauthorizedEmail: (user != null && !kStaffEmails.contains(user.email)) ? user.email : null,
+                      );
+                    }
+                    return HomePage(user: user);
+                  },
                 ),
-              ),
-            )
-          : StreamBuilder<User?>(
-        stream: FirebaseAuth.instance.authStateChanges(),
-        builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
-            return const Scaffold(body: Center(child: CircularProgressIndicator()));
-          }
-          final user = snap.data;
-          if (user == null || !kStaffEmails.contains(user.email)) {
-            return LoginPage(
-              unauthorizedEmail: (user != null && !kStaffEmails.contains(user.email)) ? user.email : null,
-            );
-          }
-          return HomePage(user: user);
-        },
-      ),
+        );
+      },
     );
   }
 }
@@ -144,9 +169,11 @@ class _LoginPageState extends State<LoginPage> {
       _err = null;
     });
     try {
-      await FirebaseAuth.instance.signInWithProvider(GoogleAuthProvider());
+      final provider = GoogleAuthProvider();
+      provider.setCustomParameters({'prompt': 'select_account'});
+      await FirebaseAuth.instance.signInWithProvider(provider);
     } catch (e) {
-      setState(() => _err = e.toString());
+      setState(() => _err = 'Đăng nhập thất bại: $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -154,52 +181,50 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
+    final warn = widget.unauthorizedEmail != null
+        ? 'Tài khoản ${widget.unauthorizedEmail} không có quyền vào Bếp HUHI.'
+        : null;
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
       body: Center(
         child: Card(
           margin: const EdgeInsets.all(24),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Image.asset('assets/icon.png', width: 72, height: 72),
+                  borderRadius: BorderRadius.circular(18),
+                  child: Image.asset('assets/icon.png', width: 74, height: 74),
                 ),
                 const SizedBox(height: 12),
-                const Text('HUHI Bếp POS', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+                const Text('HUHI Knote · Bếp & Bán hàng', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 6),
                 const Text(
-                  'Đăng nhập Google của quán để nhận đơn thời gian thực & báo giọng nói.',
+                  'Đăng nhập bằng Google để nhận đơn real-time, nghe đọc tiền & quản lý menu.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.black54, fontSize: 13.5),
+                  style: TextStyle(fontSize: 13),
                 ),
-                if (widget.unauthorizedEmail != null) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    'Tài khoản ${widget.unauthorizedEmail} không có quyền quản lý.',
-                    style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
-                  ),
-                ],
-                if (_err != null) ...[
-                  const SizedBox(height: 10),
-                  Text(_err!, style: const TextStyle(color: Colors.red, fontSize: 12)),
-                ],
                 const SizedBox(height: 18),
                 SizedBox(
                   width: double.infinity,
-                  height: 48,
                   child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF2563EB),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
                     onPressed: _busy ? null : _signIn,
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
                     child: _busy
-                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                        : const Text('Đăng nhập với Google', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                        ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                        : const Text('Đăng nhập với Google', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                   ),
                 ),
+                if (_err != null || warn != null) ...[
+                  const SizedBox(height: 12),
+                  Text(_err ?? warn!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.red, fontSize: 12.5, fontWeight: FontWeight.bold)),
+                ],
               ],
             ),
           ),
@@ -222,9 +247,26 @@ class CartLine {
     required this.name,
     required this.qty,
     required this.unitPrice,
-    this.modifiers = const [],
-    this.note = '',
+    required this.modifiers,
+    required this.note,
   });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'qty': qty,
+        'unitPrice': unitPrice,
+        'modifiers': modifiers,
+        'note': note,
+      };
+}
+
+class _PosCommand {
+  final String type; // set_ship, sub_ship, add_disc, custom_item
+  final int val;
+  final String? name;
+  final String label;
+  const _PosCommand(this.type, this.val, this.label, {this.name});
 }
 
 class HomePage extends StatefulWidget {
@@ -236,18 +278,28 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  int _tabIndex = 0;
+  int _tabIndex = 1; // Default to Đơn hàng (KDS)
   bool _soundOn = true;
 
   final AudioPlayer _player = AudioPlayer();
   final FlutterTts _tts = FlutterTts();
 
   List<Map<String, dynamic>> _orders = [];
+  List<Map<String, dynamic>> _rangeOrders = [];
+  String _kdsPeriod = 'today'; // today | yesterday | 7days | all
+  String _kdsPayFilter = 'all'; // all | active | unpaid | paid | cancelled
+  String _revPeriod = 'today'; // today | yesterday | month | all
+
   List<Map<String, dynamic>> _bankEvents = [];
   List<Map<String, dynamic>> _allBankEvents = [];
+  List<String> _rawBankIds = [];
   Map<String, Map<String, dynamic>> _menuOverrides = {};
+  Map<String, Map<String, dynamic>> _modOverrides = {};
+  Map<String, dynamic> _shopHours = {'enabled': true, 'openTime': '17:00', 'closeTime': '22:00'};
 
   final Set<String> _seenOrders = {};
+  final Map<String, String> _orderSignatures = {};
+  final Map<String, String> _orderStatuses = {};
   final Set<String> _paidOrders = {};
   final Set<String> _seenBank = {};
   final Set<String> _dismissedBank = {};
@@ -257,16 +309,26 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription? _subOrders;
   StreamSubscription? _subBank;
   StreamSubscription? _subMenu;
+  StreamSubscription? _subMods;
+  StreamSubscription? _subHours;
 
-  // Counter POS state
+  // POS / Edit order state
+  Map<String, dynamic>? _editingOrder;
   String _posCatId = kBaseCategories.first.id;
   String _posSearch = '';
+  final TextEditingController _posSearchCtrl = TextEditingController();
   final List<CartLine> _posCart = [];
   String _posPayMethod = 'cash';
+  int _posShippingFee = 0;
+  int _posDiscount = 0;
   final TextEditingController _posCustCtrl = TextEditingController();
 
-  // Menu editor filter
+  // Menu editor (Grab style)
+  String _menuSubTab = 'items'; // items | groups
   String _menuFilter = '';
+  final TextEditingController _menuSearchCtrl = TextEditingController();
+  final Set<String> _openCats = {kBaseCategories.first.id};
+  final Set<String> _openModGroups = {};
 
   @override
   void initState() {
@@ -281,6 +343,43 @@ class _HomePageState extends State<HomePage> {
     await _tts.setVolume(1.0);
   }
 
+  Map<String, ModifierGroup> _mergedModifiers() {
+    final map = <String, ModifierGroup>{};
+    kModifierGroups.forEach((id, g) {
+      map[id] = ModifierGroup(
+        id: g.id,
+        name: g.name,
+        ruleSummary: g.ruleSummary,
+        required: g.required,
+        minSelect: g.minSelect,
+        maxSelect: g.maxSelect,
+        allowQuantity: g.allowQuantity,
+        options: g.options.map((o) => ModifierOption(o.name, o.price)).toList(),
+      );
+    });
+    _modOverrides.forEach((id, raw) {
+      if (raw['deleted'] == true) {
+        map.remove(id);
+      } else {
+        final opts = (raw['options'] as List? ?? [])
+            .where((o) => o is Map && o['available'] != false)
+            .map((o) => ModifierOption(o['name']?.toString() ?? '', (o['price'] as num? ?? 0).toInt()))
+            .toList();
+        map[id] = ModifierGroup(
+          id: id,
+          name: raw['name']?.toString() ?? id,
+          ruleSummary: raw['ruleSummary']?.toString() ?? '',
+          required: raw['required'] == true,
+          minSelect: (raw['minSelect'] as num? ?? 0).toInt(),
+          maxSelect: (raw['maxSelect'] as num? ?? 10).toInt(),
+          allowQuantity: raw['allowQuantity'] == true,
+          options: opts,
+        );
+      }
+    });
+    return map;
+  }
+
   void _listenFirestore() {
     final day = vnDayKey();
     _subOrders = FirebaseFirestore.instance
@@ -290,6 +389,8 @@ class _HomePageState extends State<HomePage> {
         .listen((snap) {
       final list = <Map<String, dynamic>>[];
       bool ringNew = false;
+      bool ringCancel = false;
+      bool ringEdit = false;
       int paidAmount = 0;
       String? newTitle;
       String? newBody;
@@ -297,18 +398,36 @@ class _HomePageState extends State<HomePage> {
       for (final d in snap.docs) {
         final data = {'id': d.id, ...d.data()};
         list.add(data);
-        final status = data['status'] ?? '';
+        final status = data['status']?.toString() ?? '';
+        final sig = jsonEncode({
+          'items': data['items'] ?? [],
+          'totalAmount': data['totalAmount'] ?? 0,
+          'shippingFee': data['shippingFee'] ?? 0,
+          'discount': data['discount'] ?? 0,
+          'note': data['note'] ?? '',
+        });
+
         if (!_firstOrders && !_seenOrders.contains(d.id) && (status == 'new' || status == 'doing')) {
           ringNew = true;
           newTitle = 'Đơn mới #${data['orderCode']} · ${fmtVnd(data['totalAmount'] ?? 0)}';
           final items = (data['items'] as List? ?? []).map((i) => '${i['qty']}× ${i['name']}').join(', ');
           newBody = '${data['customerName'] ?? 'Khách'} · $items';
+        } else if (!_firstOrders && _seenOrders.contains(d.id)) {
+          final prevStatus = _orderStatuses[d.id];
+          final prevSig = _orderSignatures[d.id];
+          if (prevStatus != 'cancelled' && status == 'cancelled') {
+            ringCancel = true;
+          } else if (status != 'cancelled' && prevSig != null && prevSig != sig) {
+            ringEdit = true;
+          }
         }
         if (!_firstOrders && data['paymentStatus'] == 'paid' && !_paidOrders.contains(d.id) && data['source'] == 'qr') {
           paidAmount = (data['totalAmount'] as num? ?? 0).toInt();
         }
         if (data['paymentStatus'] == 'paid') _paidOrders.add(d.id);
         _seenOrders.add(d.id);
+        _orderStatuses[d.id] = status;
+        _orderSignatures[d.id] = sig;
       }
       _firstOrders = false;
       list.sort((a, b) {
@@ -316,10 +435,19 @@ class _HomePageState extends State<HomePage> {
         final tb = (b['createdAt'] as Timestamp?)?.seconds ?? 0;
         return tb.compareTo(ta);
       });
-      if (mounted) setState(() => _orders = list);
+      if (mounted) {
+        setState(() {
+          _orders = list;
+          if (_kdsPeriod == 'today') _rangeOrders = list;
+        });
+      }
       if (ringNew) {
-        _playCoDon();
+        _playAsset('co-don.wav');
         if (newTitle != null) _showLocalNotif(newTitle, newBody ?? '');
+      } else if (ringCancel) {
+        _playAsset('huy-don.wav');
+      } else if (ringEdit) {
+        _playAsset('doi-mon.wav');
       } else if (paidAmount > 0) {
         _playMoneyReceived(paidAmount);
       }
@@ -330,21 +458,9 @@ class _HomePageState extends State<HomePage> {
         .where('dayKey', isEqualTo: day)
         .snapshots()
         .listen((snap) {
-      final allEvs = <Map<String, dynamic>>[];
-      final unreadEvs = <Map<String, dynamic>>[];
-      int newAmt = 0;
-      String? newContent;
+      final rawList = <Map<String, dynamic>>[];
       for (final d in snap.docs) {
-        final data = {'id': d.id, ...d.data()};
-        allEvs.add(data);
-        if (data['acknowledged'] != true && !_dismissedBank.contains(d.id)) {
-          unreadEvs.add(data);
-          if (!_firstBank && !_seenBank.contains(d.id)) {
-            newAmt = (data['amount'] as num? ?? 0).toInt();
-            newContent = data['content']?.toString();
-          }
-        }
-        _seenBank.add(d.id);
+        rawList.add({'id': d.id, ...d.data()});
       }
       int eventTs(Map<String, dynamic> e) {
         for (final k in ['createdAt', 'receivedAt', 'timestamp', 'transactionDate']) {
@@ -354,11 +470,33 @@ class _HomePageState extends State<HomePage> {
         }
         return 0;
       }
-      allEvs.sort((a, b) => eventTs(b).compareTo(eventTs(a)));
-      unreadEvs.sort((a, b) => eventTs(b).compareTo(eventTs(a)));
+      rawList.sort((a, b) => eventTs(b).compareTo(eventTs(a)));
+
+      final seenSig = <String>{};
+      final allEvs = <Map<String, dynamic>>[];
+      final unreadEvs = <Map<String, dynamic>>[];
+      int newAmt = 0;
+      String? newContent;
+
+      for (final data in rawList) {
+        final sig = '${data['amount'] ?? 0}|${(data['content'] ?? '').toString().trim()}';
+        if (seenSig.contains(sig)) continue;
+        seenSig.add(sig);
+        allEvs.add(data);
+        final id = data['id'] as String;
+        if (data['acknowledged'] != true && !_dismissedBank.contains(id)) {
+          unreadEvs.add(data);
+          if (!_firstBank && !_seenBank.contains(id)) {
+            newAmt = (data['amount'] as num? ?? 0).toInt();
+            newContent = data['content']?.toString();
+          }
+        }
+        _seenBank.add(id);
+      }
       _firstBank = false;
       if (mounted) {
         setState(() {
+          _rawBankIds = rawList.map((e) => e['id'] as String).toList();
           _allBankEvents = allEvs;
           _bankEvents = unreadEvs;
         });
@@ -376,74 +514,73 @@ class _HomePageState extends State<HomePage> {
       }
       if (mounted) setState(() => _menuOverrides = map);
     });
+
+    _subMods = FirebaseFirestore.instance.collection('menu_config').doc('modifiers').snapshots().listen((snap) {
+      if (snap.exists && mounted) {
+        final raw = snap.data()?['groups'] as Map<String, dynamic>? ?? {};
+        setState(() => _modOverrides = raw.map((k, v) => MapEntry(k, Map<String, dynamic>.from(v as Map))));
+      }
+    });
+
+    _subHours = FirebaseFirestore.instance.collection('menu_config').doc('hours').snapshots().listen((snap) {
+      if (snap.exists && mounted) {
+        setState(() => _shopHours = {'enabled': true, 'openTime': '17:00', 'closeTime': '22:00', ...?snap.data()});
+      }
+    });
   }
 
-  Future<void> _playCoDon() async {
+  Future<void> _loadRangeOrders(String period) async {
+    if (period == 'today') {
+      if (mounted) setState(() => _rangeOrders = _orders);
+      return;
+    }
+    QuerySnapshot<Map<String, dynamic>> snap;
+    if (period == 'yesterday') {
+      snap = await FirebaseFirestore.instance.collection('orders').where('dayKey', isEqualTo: vnDayKey(-1)).get();
+    } else if (period == '7days') {
+      snap = await FirebaseFirestore.instance.collection('orders').where('dayKey', isGreaterThanOrEqualTo: vnDayKey(-6)).get();
+    } else if (period == 'month') {
+      final ym = vnDayKey(0).substring(0, 7);
+      snap = await FirebaseFirestore.instance.collection('orders').where('dayKey', isGreaterThanOrEqualTo: '$ym-01').get();
+    } else {
+      snap = await FirebaseFirestore.instance.collection('orders').orderBy('createdAt', descending: true).limit(200).get();
+    }
+    final list = snap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
+    list.sort((a, b) {
+      final ta = (a['createdAt'] as Timestamp?)?.seconds ?? 0;
+      final tb = (b['createdAt'] as Timestamp?)?.seconds ?? 0;
+      return tb.compareTo(ta);
+    });
+    if (mounted) setState(() => _rangeOrders = list);
+  }
+
+  Future<void> _playAsset(String file) async {
     if (!_soundOn) return;
     try {
       await _player.stop();
-      await _player.play(AssetSource('co-don.wav'));
+      await _player.play(AssetSource(file));
     } catch (_) {}
   }
 
   Future<void> _playMoneyReceived(int amount) async {
     if (!_soundOn) return;
     try {
+      await _player.stop();
+      await _player.play(AssetSource('ting.wav'));
+      await Future.delayed(const Duration(milliseconds: 450));
       await _tts.stop();
       await _tts.speak('Đã nhận ${NumberFormat('#,###', 'vi_VN').format(amount)} đồng');
     } catch (_) {}
   }
 
   Future<void> _showLocalNotif(String title, String body) async {
-    const androidDetails = AndroidNotificationDetails(
-      'huhi_new_order_v1',
-      'Đơn mới HUHI',
-      importance: Importance.max,
-      priority: Priority.high,
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails('huhi_orders', 'Đơn hàng HUHI', importance: Importance.max, priority: Priority.high),
+      iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true),
     );
-    const iosDetails = DarwinNotificationDetails(presentAlert: true, presentSound: true);
-    await kNotif.show(
-      DateTime.now().millisecondsSinceEpoch % 100000,
-      title,
-      body,
-      const NotificationDetails(android: androidDetails, iOS: iosDetails),
-    );
-  }
-
-  List<MenuCategoryData> _mergedCategories({bool includeHidden = false}) {
-    final res = <MenuCategoryData>[];
-    for (final cat in kBaseCategories) {
-      final items = <MenuItemData>[];
-      for (final item in cat.items) {
-        final ov = _menuOverrides[item.id];
-        final merged = ov == null
-            ? item
-            : item.copyWith(
-                price: (ov['price'] as num?)?.toInt(),
-                available: ov['available'] as bool?,
-                name: ov['name'] as String?,
-              );
-        if (includeHidden || merged.available) items.add(merged);
-      }
-      for (final e in _menuOverrides.entries) {
-        final ov = e.value;
-        if (ov['isCustom'] == true && ov['categoryId'] == cat.id) {
-          final avail = ov['available'] != false;
-          if (includeHidden || avail) {
-            items.add(MenuItemData(
-              id: e.key,
-              categoryId: cat.id,
-              name: (ov['name'] ?? e.key).toString(),
-              price: (ov['price'] as num? ?? 0).toInt(),
-              available: avail,
-              isCustom: true,
-            ));
-          }
-        }
-      }
-      if (includeHidden || items.isNotEmpty) res.add(MenuCategoryData(cat.id, cat.name, items));
-    }
-    return res;
+    try {
+      await kNotif.show(DateTime.now().millisecondsSinceEpoch ~/ 1000, title, body, details);
+    } catch (_) {}
   }
 
   @override
@@ -451,98 +588,59 @@ class _HomePageState extends State<HomePage> {
     _subOrders?.cancel();
     _subBank?.cancel();
     _subMenu?.cancel();
+    _subMods?.cancel();
+    _subHours?.cancel();
     _player.dispose();
     _tts.stop();
     _posCustCtrl.dispose();
+    _posSearchCtrl.dispose();
+    _menuSearchCtrl.dispose();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final newCnt = _orders.where((o) => o['status'] == 'new').length;
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF0F172A),
-        foregroundColor: Colors.white,
-        title: const Row(
-          children: [
-            Text('HUHI ', style: TextStyle(fontWeight: FontWeight.w900)),
-            Text('BẾP', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF2DD4BF))),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Thông báo đơn & chuyển khoản',
-            icon: Badge(
-              label: Text('${_bankEvents.length}'),
-              isLabelVisible: _bankEvents.isNotEmpty,
-              child: const Icon(Icons.notifications_outlined),
-            ),
-            onPressed: _showNotificationsSheet,
-          ),
-          IconButton(
-            tooltip: _soundOn ? 'Đang bật âm thanh' : 'Đang tắt âm thanh',
-            icon: Icon(_soundOn ? Icons.volume_up : Icons.volume_off,
-                color: _soundOn ? const Color(0xFF4ADE80) : Colors.grey),
-            onPressed: () => setState(() => _soundOn = !_soundOn),
-          ),
-          IconButton(
-            tooltip: 'Đăng xuất',
-            icon: const Icon(Icons.logout),
-            onPressed: () => FirebaseAuth.instance.signOut(),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (_bankEvents.isNotEmpty) _buildBankBanner(_bankEvents.first),
-          Expanded(
-            child: IndexedStack(
-              index: _tabIndex,
-              children: [
-                _buildKdsTab(),
-                _buildPosTab(),
-                _buildRevenueTab(),
-                _buildMenuEditorTab(),
-              ],
-            ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tabIndex,
-        onDestinationSelected: (i) => setState(() => _tabIndex = i),
-        destinations: [
-          NavigationDestination(
-            icon: Badge(label: Text('$newCnt'), isLabelVisible: newCnt > 0, child: const Icon(Icons.kitchen)),
-            label: 'Đơn Bếp',
-          ),
-          const NavigationDestination(icon: Icon(Icons.add_shopping_cart), label: 'Lên đơn'),
-          const NavigationDestination(icon: Icon(Icons.bar_chart), label: 'Doanh thu'),
-          const NavigationDestination(icon: Icon(Icons.edit_note), label: 'Sửa Menu'),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _dismissBankEvent(String id, {String? matchedOrderId}) async {
-    setState(() {
-      _dismissedBank.add(id);
-      _bankEvents.removeWhere((e) => e['id'] == id);
-    });
-    try {
-      final data = <String, dynamic>{'acknowledged': true};
-      if (matchedOrderId != null) data['matchedOrderId'] = matchedOrderId;
-      await FirebaseFirestore.instance.collection('bank_events').doc(id).update(data);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi cập nhật: $e')));
+  List<MenuCategory> _mergedCategories({bool includeHidden = false}) {
+    final cats = <MenuCategory>[];
+    for (final c in kBaseCategories) {
+      final items = <MenuItem>[];
+      for (final item in c.items) {
+        final ov = _menuOverrides[item.id];
+        final avail = ov != null ? (ov['available'] != false) : true;
+        if (!includeHidden && !avail) continue;
+        items.add(MenuItem(
+          id: item.id,
+          name: ov?['name']?.toString() ?? item.name,
+          price: (ov?['price'] as num?)?.toInt() ?? item.price,
+          description: ov?['description']?.toString() ?? item.description,
+          modifierIds: (ov?['modifierIds'] as List?)?.cast<String>() ?? item.modifierIds,
+          available: avail,
+        ));
+      }
+      _menuOverrides.forEach((id, ov) {
+        if (ov['isCustom'] == true && (ov['categoryId'] ?? kBaseCategories.first.id) == c.id) {
+          final avail = ov['available'] != false;
+          if (!includeHidden && !avail) return;
+          if (!items.any((x) => x.id == id)) {
+            items.add(MenuItem(
+              id: id,
+              name: ov['name']?.toString() ?? id,
+              price: (ov['price'] as num? ?? 0).toInt(),
+              description: ov['description']?.toString() ?? '',
+              modifierIds: (ov['modifierIds'] as List?)?.cast<String>() ?? const [],
+              available: avail,
+              isCustom: true,
+            ));
+          }
+        }
+      });
+      if (includeHidden || items.isNotEmpty) {
+        cats.add(MenuCategory(id: c.id, name: c.name, items: items));
       }
     }
+    return cats;
   }
 
   Future<void> _dismissAllBankEvents() async {
-    final ids = _bankEvents.map((e) => e['id'] as String).toList();
+    final ids = {..._rawBankIds, ..._bankEvents.map((e) => e['id'] as String)}.toList();
     setState(() {
       _dismissedBank.addAll(ids);
       _bankEvents.clear();
@@ -552,6 +650,148 @@ class _HomePageState extends State<HomePage> {
         await FirebaseFirestore.instance.collection('bank_events').doc(id).update({'acknowledged': true});
       } catch (_) {}
     }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titles = ['Tổng quan', 'Đơn hàng', _editingOrder != null ? 'Sửa đơn #${_editingOrder!['orderCode']}' : 'Tạo đơn', 'Thực đơn', 'Nhiều hơn'];
+
+    return Scaffold(
+      extendBody: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: Row(
+          children: [
+            ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.asset('assets/icon.png', width: 32, height: 32)),
+            const SizedBox(width: 10),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(titles[_tabIndex], style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900)),
+                Text('Hôm nay: ${vnDayKey().split('-').reversed.join('/')}', style: TextStyle(fontSize: 11, color: isDark ? Colors.white60 : Colors.black54)),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: _soundOn ? 'Đang bật âm thanh' : 'Đang tắt âm thanh',
+            icon: Icon(_soundOn ? Icons.volume_up : Icons.volume_off, color: _soundOn ? const Color(0xFF16A34A) : Colors.grey),
+            onPressed: () => setState(() => _soundOn = !_soundOn),
+          ),
+          IconButton(
+            tooltip: 'Thông báo đơn & chuyển khoản',
+            icon: Badge(
+              label: Text('${_bankEvents.length}'),
+              isLabelVisible: _bankEvents.isNotEmpty,
+              child: const Icon(Icons.notifications_outlined),
+            ),
+            onPressed: _showNotificationsSheet,
+          ),
+        ],
+      ),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: isDark
+                ? const [Color(0xFF090D16), Color(0xFF0F172A), Color(0xFF172554)]
+                : const [Color(0xFFFDE8DF), Color(0xFFF4F7FF), Color(0xFFDBEAFE)],
+          ),
+        ),
+        child: Column(
+          children: [
+            if (_bankEvents.isNotEmpty) _buildBankBanner(_bankEvents.first),
+            Expanded(
+              child: IndexedStack(
+                index: _tabIndex,
+                children: [
+                  _buildOverviewTab(isDark),
+                  _buildKdsTab(isDark),
+                  _buildPosTab(isDark),
+                  _buildMenuEditorTab(isDark),
+                  _buildMoreTab(isDark),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: _buildLiquidGlassNav(isDark),
+    );
+  }
+
+  Widget _buildLiquidGlassNav(bool isDark) {
+    final items = [
+      (Icons.analytics_outlined, 'Tổng quan', 0),
+      (Icons.receipt_long_outlined, 'Đơn hàng', 1),
+      (Icons.add, 'Tạo đơn', 2),
+      (Icons.menu_book_outlined, 'Thực đơn', 3),
+      (Icons.menu, 'Nhiều hơn', 4),
+    ];
+    return SafeArea(
+      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(999),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              color: isDark ? Colors.black.withOpacity(0.55) : Colors.white.withOpacity(0.45),
+              border: Border.all(color: isDark ? Colors.white.withOpacity(0.18) : Colors.white.withOpacity(0.8)),
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 24, offset: const Offset(0, 8))],
+            ),
+            child: Row(
+              children: items.map((it) {
+                final (icon, label, idx) = it;
+                final active = _tabIndex == idx;
+                if (idx == 2) {
+                  return GestureDetector(
+                    onTap: () => setState(() => _tabIndex = 2),
+                    child: Container(
+                      width: 46,
+                      height: 46,
+                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const LinearGradient(colors: [Color(0xFF3B82F6), Color(0xFF1D4ED8)]),
+                        border: Border.all(color: Colors.white.withOpacity(0.75), width: 1.5),
+                        boxShadow: [BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.4), blurRadius: 12)],
+                      ),
+                      child: const Icon(Icons.add, color: Colors.white, size: 26),
+                    ),
+                  );
+                }
+                return Expanded(
+                  child: GestureDetector(
+                    onTap: () => setState(() => _tabIndex = idx),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        color: active ? (isDark ? Colors.white.withOpacity(0.16) : Colors.white.withOpacity(0.72)) : Colors.transparent,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, size: 20, color: active ? const Color(0xFF2563EB) : (isDark ? Colors.white70 : Colors.black87)),
+                          Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: active ? const Color(0xFF2563EB) : (isDark ? Colors.white70 : Colors.black87))),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildBankBanner(Map<String, dynamic> ev) {
@@ -573,10 +813,7 @@ class _HomePageState extends State<HomePage> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '💰 MB Bank vừa nhận +${fmtVnd(amt)}',
-                style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF166534)),
-              ),
+              Text('💰 MB Bank vừa nhận +${fmtVnd(amt)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF166534))),
               Text('ND: ${ev['content'] ?? ''}', style: const TextStyle(fontSize: 12, color: Color(0xFF14532D))),
             ],
           ),
@@ -587,19 +824,14 @@ class _HomePageState extends State<HomePage> {
                 FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
                   onPressed: () async {
-                    final evId = ev['id'] as String;
                     final ordId = candidate['id'] as String;
-                    await _dismissBankEvent(evId, matchedOrderId: ordId);
                     await FirebaseFirestore.instance.collection('orders').doc(ordId).update({'paymentStatus': 'paid'});
                     await _dismissAllBankEvents();
                   },
                   child: Text('Gắn #${candidate['orderCode']}'),
                 ),
               const SizedBox(width: 6),
-              OutlinedButton(
-                onPressed: _dismissAllBankEvents,
-                child: const Text('Đã xem'),
-              ),
+              OutlinedButton(onPressed: _dismissAllBankEvents, child: const Text('Đã xem')),
             ],
           ),
         ],
@@ -612,9 +844,7 @@ class _HomePageState extends State<HomePage> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18))),
       builder: (ctx) {
         return SizedBox(
           height: MediaQuery.of(ctx).size.height * 0.78,
@@ -628,13 +858,25 @@ class _HomePageState extends State<HomePage> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text('Thông báo hôm nay', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                      IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                      Row(
+                        children: [
+                          IconButton(
+                            tooltip: 'Đánh dấu tất cả đã đọc',
+                            icon: const Icon(Icons.done_all),
+                            onPressed: () async {
+                              await _dismissAllBankEvents();
+                              if (ctx.mounted) Navigator.pop(ctx);
+                            },
+                          ),
+                          IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+                        ],
+                      ),
                     ],
                   ),
                 ),
                 TabBar(
-                  labelColor: const Color(0xFF0F766E),
-                  indicatorColor: const Color(0xFF0F766E),
+                  labelColor: const Color(0xFF2563EB),
+                  indicatorColor: const Color(0xFF2563EB),
                   tabs: [
                     Tab(text: 'Đơn (${_orders.length})'),
                     Tab(text: 'Chuyển khoản (${_allBankEvents.length})'),
@@ -644,7 +886,7 @@ class _HomePageState extends State<HomePage> {
                   child: TabBarView(
                     children: [
                       _orders.isEmpty
-                          ? const Center(child: Text('Chưa có đơn nào hôm nay.', style: TextStyle(color: Colors.black54)))
+                          ? const Center(child: Text('Chưa có đơn nào hôm nay.'))
                           : ListView.separated(
                               padding: const EdgeInsets.all(12),
                               itemCount: _orders.length,
@@ -661,155 +903,74 @@ class _HomePageState extends State<HomePage> {
                                 };
                                 final ts = o['createdAt'] as Timestamp?;
                                 final timeStr = ts != null ? DateFormat('HH:mm').format(ts.toDate()) : '';
-                                final itemsText = (o['items'] as List? ?? [])
-                                    .map((it) => '${it['qty']}× ${it['name']}')
-                                    .join(', ');
-                                return Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Expanded(
-                                            child: Text(
-                                              '#${o['orderCode']} · ${o['customerName'] ?? 'Khách'} ($timeStr)',
-                                              style: const TextStyle(fontWeight: FontWeight.w800),
+                                final itemsText = (o['items'] as List? ?? []).map((it) => '${it['qty']}× ${it['name']}').join(', ');
+                                return Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(10),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Expanded(child: Text('#${o['orderCode']} · ${o['customerName'] ?? 'Khách'} ($timeStr)', style: const TextStyle(fontWeight: FontWeight.w800))),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                              decoration: BoxDecoration(color: stBg, borderRadius: BorderRadius.circular(20)),
+                                              child: Text(stLabel, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: stFg)),
                                             ),
-                                          ),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                            decoration: BoxDecoration(color: stBg, borderRadius: BorderRadius.circular(20)),
-                                            child: Text(stLabel, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: stFg)),
-                                          ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: 4),
-                                      Text(itemsText, style: const TextStyle(fontSize: 12.5, color: Colors.black87)),
-                                      const SizedBox(height: 4),
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Text(
-                                            o['paymentStatus'] == 'paid'
-                                                ? '✓ Đã thanh toán'
-                                                : (o['paymentMethod'] == 'vietqr' ? 'VietQR · Chờ tiền' : 'Tiền mặt · Chưa thu'),
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w700,
-                                              color: o['paymentStatus'] == 'paid' ? const Color(0xFF16A34A) : const Color(0xFFB45309),
-                                            ),
-                                          ),
-                                          Text(fmtVnd(o['totalAmount'] ?? 0), style: const TextStyle(fontWeight: FontWeight.w800)),
-                                        ],
-                                      ),
-                                    ],
+                                          ],
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(itemsText, style: const TextStyle(fontSize: 12.5)),
+                                        const SizedBox(height: 4),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Text(o['paymentStatus'] == 'paid' ? '✓ Đã thanh toán' : 'Chưa thanh toán',
+                                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: o['paymentStatus'] == 'paid' ? Colors.green : Colors.orange)),
+                                            Text(fmtVnd(o['totalAmount'] ?? 0), style: const TextStyle(fontWeight: FontWeight.w800)),
+                                          ],
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 );
                               },
                             ),
                       _allBankEvents.isEmpty
-                          ? const Center(child: Text('Chưa có tin chuyển khoản nào hôm nay.', style: TextStyle(color: Colors.black54)))
-                          : Column(
-                              children: [
-                                if (_bankEvents.isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-                                    child: Row(
-                                      mainAxisAlignment: MainAxisAlignment.end,
+                          ? const Center(child: Text('Chưa có tin chuyển khoản nào hôm nay.'))
+                          : ListView.separated(
+                              padding: const EdgeInsets.all(12),
+                              itemCount: _allBankEvents.length,
+                              separatorBuilder: (_, __) => const SizedBox(height: 8),
+                              itemBuilder: (_, i) {
+                                final ev = _allBankEvents[i];
+                                final amt = (ev['amount'] as num? ?? 0).toInt();
+                                final isRead = ev['acknowledged'] == true || _dismissedBank.contains(ev['id']);
+                                final ts = ev['createdAt'] as Timestamp?;
+                                final timeStr = ts != null ? DateFormat('HH:mm').format(ts.toDate()) : '';
+                                return Card(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(10),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        TextButton.icon(
-                                          onPressed: () async {
-                                            await _dismissAllBankEvents();
-                                            if (ctx.mounted) Navigator.pop(ctx);
-                                          },
-                                          icon: const Icon(Icons.done_all, size: 18),
-                                          label: const Text('Đánh dấu đã xem tất cả'),
+                                        Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Text('+${fmtVnd(amt)}${timeStr.isNotEmpty ? ' · $timeStr' : ''}',
+                                                style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF16A34A), fontSize: 15)),
+                                            Text(isRead ? 'Đã xem' : 'Mới', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: isRead ? Colors.grey : Colors.green)),
+                                          ],
                                         ),
+                                        const SizedBox(height: 4),
+                                        Text('ND: ${ev['content'] ?? '(không có)'}', style: const TextStyle(fontSize: 12.5)),
                                       ],
                                     ),
                                   ),
-                                Expanded(
-                                  child: ListView.separated(
-                                    padding: const EdgeInsets.all(12),
-                                    itemCount: _allBankEvents.length,
-                                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                                    itemBuilder: (_, i) {
-                                      final ev = _allBankEvents[i];
-                                      final amt = (ev['amount'] as num? ?? 0).toInt();
-                                      final isRead = ev['acknowledged'] == true || _dismissedBank.contains(ev['id']);
-                                      final ts = ev['createdAt'] as Timestamp?;
-                                      final timeStr = ts != null ? DateFormat('HH:mm').format(ts.toDate()) : '';
-                                      final candidate = _orders.cast<Map<String, dynamic>?>().firstWhere(
-                                            (o) => o!['paymentMethod'] == 'vietqr' && o['paymentStatus'] != 'paid' && o['totalAmount'] == amt && o['status'] != 'cancelled',
-                                            orElse: () => null,
-                                          );
-                                      return Container(
-                                        padding: const EdgeInsets.all(10),
-                                        decoration: BoxDecoration(
-                                          color: isRead ? Colors.white : const Color(0xFFF0FDF4),
-                                          borderRadius: BorderRadius.circular(12),
-                                          border: Border.all(color: isRead ? const Color(0xFFE2E8F0) : const Color(0xFF86EFAC)),
-                                        ),
-                                        child: Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
-                                          children: [
-                                            Row(
-                                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                              children: [
-                                                Text(
-                                                  '+${fmtVnd(amt)}${timeStr.isNotEmpty ? ' · $timeStr' : ''}',
-                                                  style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF166534), fontSize: 15),
-                                                ),
-                                                Container(
-                                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                                  decoration: BoxDecoration(
-                                                    color: isRead ? const Color(0xFFF1F5F9) : const Color(0xFFDCFCE7),
-                                                    borderRadius: BorderRadius.circular(20),
-                                                  ),
-                                                  child: Text(
-                                                    isRead ? 'Đã xem' : 'Mới',
-                                                    style: TextStyle(
-                                                      fontSize: 11,
-                                                      fontWeight: FontWeight.w700,
-                                                      color: isRead ? const Color(0xFF64748B) : const Color(0xFF166534),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Text('ND: ${ev['content'] ?? '(không có)'}', style: const TextStyle(fontSize: 12.5, color: Colors.black87)),
-                                            if (candidate != null) ...[
-                                              const SizedBox(height: 6),
-                                              Align(
-                                                alignment: Alignment.centerRight,
-                                                child: FilledButton(
-                                                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
-                                                  onPressed: () async {
-                                                    final evId = ev['id'] as String;
-                                                    final ordId = candidate['id'] as String;
-                                                    await _dismissBankEvent(evId, matchedOrderId: ordId);
-                                                    await FirebaseFirestore.instance.collection('orders').doc(ordId).update({'paymentStatus': 'paid'});
-                                                    if (ctx.mounted) Navigator.pop(ctx);
-                                                  },
-                                                  child: Text('Gắn vào #${candidate['orderCode']}'),
-                                                ),
-                                              ),
-                                            ],
-                                          ],
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ],
+                                );
+                              },
                             ),
                     ],
                   ),
@@ -822,272 +983,618 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildKdsTab() {
-    final active = _orders.where((o) => o['status'] == 'new' || o['status'] == 'doing').toList();
-    if (active.isEmpty) {
-      return const Center(child: Text('Chưa có đơn đang chờ.', style: TextStyle(color: Colors.black54, fontSize: 15)));
-    }
-    return ListView.builder(
-      padding: const EdgeInsets.all(12),
-      itemCount: active.length,
-      itemBuilder: (_, idx) => _OrderCard(
-        order: active[idx],
-        onPaid: (amt) => _playMoneyReceived(amt),
+  // ==========================================
+  // TAB 1: ĐƠN HÀNG (Knote Orders + Bếp)
+  // ==========================================
+  Widget _buildKdsTab(bool isDark) {
+    final source = _kdsPeriod == 'today' ? _orders : _rangeOrders;
+    final filtered = source.where((o) {
+      if (_kdsPayFilter == 'unpaid') return o['paymentStatus'] != 'paid' && o['status'] != 'cancelled';
+      if (_kdsPayFilter == 'paid') return o['paymentStatus'] == 'paid' && o['status'] != 'cancelled';
+      if (_kdsPayFilter == 'active') return o['status'] == 'new' || o['status'] == 'doing';
+      if (_kdsPayFilter == 'cancelled') return o['status'] == 'cancelled';
+      return true;
+    }).toList();
+
+    final valid = source.where((o) => o['status'] != 'cancelled').toList();
+    final revSum = valid.fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+    final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+    final debtSum = revSum - paidSum;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 100),
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final p in [('today', 'Hôm nay'), ('yesterday', 'Hôm qua'), ('7days', '7 ngày qua'), ('all', 'Tất cả')])
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: Text(p.$2),
+                    selected: _kdsPeriod == p.$1,
+                    onSelected: (_) async {
+                      setState(() => _kdsPeriod = p.$1);
+                      await _loadRangeOrders(p.$1);
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 4),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final f in [('all', 'Tất cả đơn'), ('active', 'Đang chờ / Làm'), ('unpaid', 'Chưa nhận tiền'), ('paid', 'Nhận đủ tiền'), ('cancelled', 'Đã hủy')])
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: Text(f.$2),
+                    selected: _kdsPayFilter == f.$1,
+                    onSelected: (_) => setState(() => _kdsPayFilter = f.$1),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Doanh thu (${valid.length} đơn hợp lệ)', style: TextStyle(fontSize: 12, color: isDark ? Colors.white60 : Colors.black54, fontWeight: FontWeight.w700)),
+                Text(fmtVnd(revSum), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFF2563EB))),
+                const Divider(),
+                Row(
+                  children: [
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Đã nhận', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                      Text(fmtVnd(paidSum), style: const TextStyle(fontWeight: FontWeight.w800)),
+                    ]),
+                    const SizedBox(width: 28),
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Còn nợ', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                      Text(fmtVnd(debtSum), style: TextStyle(fontWeight: FontWeight.w800, color: debtSum > 0 ? Colors.orange : null)),
+                    ]),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (filtered.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(32),
+            child: Center(child: Text('Chưa có đơn nào trong mục này.')),
+          )
+        else
+          for (final o in filtered) _buildOrderCard(o),
+      ],
+    );
+  }
+
+  Widget _buildOrderCard(Map<String, dynamic> o) {
+    final status = o['status'] ?? 'new';
+    final isPaid = o['paymentStatus'] == 'paid';
+    final isQr = o['source'] == 'qr';
+    final isShip = o['deliveryType'] == 'ship';
+    final items = (o['items'] as List? ?? []);
+    final ts = o['createdAt'] as Timestamp?;
+    final timeStr = ts != null ? DateFormat('HH:mm').format(ts.toDate()) : '';
+    final canEdit = status != 'cancelled' && (!isPaid || status == 'new' || status == 'doing');
+    final shipFee = (o['shippingFee'] as num? ?? 0).toInt();
+    final disc = (o['discount'] as num? ?? 0).toInt();
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: status == 'new' ? Colors.red : (status == 'doing' ? const Color(0xFF2563EB) : Colors.grey.shade400), width: 1.5),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(13),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('$timeStr · #${o['orderCode']}', style: const TextStyle(fontSize: 11.5, color: Colors.grey, fontWeight: FontWeight.w700)),
+                      Text('${o['customerName'] ?? 'Khách lẻ'}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5)),
+                    ],
+                  ),
+                ),
+                Wrap(
+                  spacing: 4,
+                  children: [
+                    Chip(
+                      label: Text(isQr ? 'Khách QR' : 'Tại quầy', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                      backgroundColor: isQr ? const Color(0xFFDBEAFE) : const Color(0xFFF1F5F9),
+                      labelStyle: const TextStyle(color: Colors.black87),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    Chip(
+                      label: Text(status == 'cancelled' ? 'Đã hủy' : (isPaid ? '✓ Nhận đủ tiền' : 'Chưa thu'), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                      backgroundColor: status == 'cancelled' ? const Color(0xFFFEE2E2) : (isPaid ? const Color(0xFFDCFCE7) : const Color(0xFFFEF3C7)),
+                      labelStyle: const TextStyle(color: Colors.black87),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            if (isShip) ...[
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(10)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('🛵 Giao ship · ${o['phone'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1E3A8A))),
+                    if ((o['address'] ?? '').toString().isNotEmpty) Text('📍 ${o['address']}', style: const TextStyle(fontSize: 12, color: Colors.black87)),
+                    Row(
+                      children: [
+                        if ((o['phone'] ?? '').toString().isNotEmpty)
+                          TextButton(onPressed: () => launchUrl(Uri.parse('tel:${o['phone']}')), child: const Text('Gọi khách')),
+                        if ((o['mapLink'] ?? '').toString().isNotEmpty)
+                          TextButton(onPressed: () => launchUrl(Uri.parse(o['mapLink']), mode: LaunchMode.externalApplication), child: const Text('Mở Google Maps ↗')),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const Divider(),
+            for (final it in items) ...[
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(child: Text('${it['name']}', style: const TextStyle(fontWeight: FontWeight.w700))),
+                  Text('x ${it['qty']} · ${fmtVnd((it['unitPrice'] ?? 0) * (it['qty'] ?? 1))}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                ],
+              ),
+              if ((it['modifiers'] as List? ?? []).isNotEmpty)
+                Text('↳ ${(it['modifiers'] as List).map((m) => m['qty'] > 1 ? '${m['qty']}× ${m['name']}' : m['name']).join(', ')}',
+                    style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w600)),
+              if ((it['note'] ?? '').toString().isNotEmpty)
+                Text('↳ ${it['note']}', style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+            ],
+            const Divider(),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Tổng cộng:', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text(fmtVnd(o['totalAmount'] ?? 0), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Color(0xFF2563EB))),
+              ],
+            ),
+            if (shipFee > 0 || disc > 0)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Text('${shipFee > 0 ? 'Phí ship: ${fmtVnd(shipFee)} ' : ''}${disc > 0 ? '· Giảm: -${fmtVnd(disc)}' : ''}',
+                    style: const TextStyle(fontSize: 11.5, color: Colors.grey)),
+              ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        title: const Text('Xóa hẳn đơn này?'),
+                        content: Text('Đơn #${o['orderCode']} sẽ bị xóa vĩnh viễn.'),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Không')),
+                          FilledButton(style: FilledButton.styleFrom(backgroundColor: Colors.red), onPressed: () => Navigator.pop(ctx, true), child: const Text('Xóa')),
+                        ],
+                      ),
+                    );
+                    if (ok == true) {
+                      await FirebaseFirestore.instance.collection('orders').doc(o['id']).delete();
+                      if (mounted) setState(() => _rangeOrders.removeWhere((x) => x['id'] == o['id']));
+                    }
+                  },
+                  icon: const Icon(Icons.delete_outline, size: 16),
+                  label: const Text('Xóa'),
+                ),
+                if (canEdit)
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        _editingOrder = o;
+                        _posCart.clear();
+                        for (final it in (o['items'] as List? ?? [])) {
+                          _posCart.add(CartLine(
+                            id: it['id']?.toString() ?? '',
+                            name: it['name']?.toString() ?? '',
+                            qty: (it['qty'] as num? ?? 1).toInt(),
+                            unitPrice: (it['unitPrice'] as num? ?? 0).toInt(),
+                            modifiers: (it['modifiers'] as List? ?? []).map((m) => Map<String, dynamic>.from(m as Map)).toList(),
+                            note: it['note']?.toString() ?? '',
+                          ));
+                        }
+                        _posCustCtrl.text = o['customerName']?.toString() ?? '';
+                        _posPayMethod = o['paymentMethod']?.toString() ?? 'cash';
+                        _posShippingFee = shipFee;
+                        _posDiscount = disc;
+                        _tabIndex = 2;
+                      });
+                    },
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: const Text('Sửa'),
+                  ),
+                if (!isPaid && status != 'cancelled')
+                  FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+                    onPressed: () {
+                      _playMoneyReceived((o['totalAmount'] as num? ?? 0).toInt());
+                      FirebaseFirestore.instance.collection('orders').doc(o['id']).update({'paymentStatus': 'paid'});
+                    },
+                    child: const Text('✓ Đã TT'),
+                  ),
+                if (status == 'new')
+                  FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0D9488)),
+                    onPressed: () => FirebaseFirestore.instance.collection('orders').doc(o['id']).update({'status': 'doing'}),
+                    child: const Text('Làm →'),
+                  ),
+                if (status == 'doing')
+                  FilledButton(
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
+                    onPressed: () => FirebaseFirestore.instance.collection('orders').doc(o['id']).update({'status': 'done', 'paymentStatus': 'paid'}),
+                    child: const Text('✓ Xong'),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildPosTab() {
+  // ==========================================
+  // TAB 2: TẠO ĐƠN / SỬA ĐƠN
+  // ==========================================
+  _PosCommand? _parsePosCommand(String raw, int subTotal) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final norm = stripDiacritics(trimmed.toLowerCase());
+    if (norm == 'freeship' || norm == 'free ship') {
+      return const _PosCommand('set_ship', 0, 'Miễn phí ship (0 đ)');
+    }
+    final reg = RegExp(r'(?:^|\s)(\d+(?:[.,]\d+)?)\s*(%|k|đ|d)?(?=\s|$)', caseSensitive: false);
+    final m = reg.firstMatch(trimmed);
+    if (m == null) return null;
+    final numVal = double.tryParse(m.group(1)!.replaceAll(',', '.')) ?? 0;
+    final unit = (m.group(2) ?? '').toLowerCase();
+    final isPct = unit == '%';
+    final amount = isPct
+        ? ((subTotal * numVal) / 100).round()
+        : (numVal * (unit == 'k' || (unit.isEmpty && numVal < 500) ? 1000 : 1)).round();
+    if (amount <= 0) return null;
+
+    final rest = ('${trimmed.substring(0, m.start)} ${trimmed.substring(m.end)}').trim();
+    final restNorm = stripDiacritics(rest.toLowerCase());
+    final hasMinus = RegExp(r'\b(giam|tru|bot|chiet khau|km)\b').hasMatch(restNorm) || trimmed.startsWith('-');
+    final hasShip = RegExp(r'\b(ship|phi ship|giao)\b').hasMatch(restNorm);
+
+    if (hasShip && hasMinus) return _PosCommand('sub_ship', amount, 'Giảm phí ship -${fmtVnd(amount)}');
+    if (hasShip) return _PosCommand('set_ship', amount, 'Phí ship: ${fmtVnd(amount)}');
+    if (hasMinus || isPct) return _PosCommand('add_disc', amount, 'Giảm giá: -${fmtVnd(amount)}');
+    final itemName = rest.replaceFirst(RegExp(r'^[-+]+'), '').trim();
+    final labelName = itemName.isEmpty ? 'Món khác' : itemName;
+    return _PosCommand('custom_item', amount, 'Thêm "$labelName" (${fmtVnd(amount)})', name: labelName);
+  }
+
+  void _applyPosCommand(_PosCommand cmd) {
+    setState(() {
+      if (cmd.type == 'set_ship') _posShippingFee = max(0, cmd.val);
+      else if (cmd.type == 'sub_ship') _posShippingFee = max(0, _posShippingFee - cmd.val);
+      else if (cmd.type == 'add_disc') _posDiscount = max(0, _posDiscount + cmd.val);
+      else if (cmd.type == 'custom_item') {
+        _posCart.add(CartLine(
+          id: 'quick-${DateTime.now().millisecondsSinceEpoch}',
+          name: cmd.name ?? 'Món khác',
+          qty: 1,
+          unitPrice: cmd.val,
+          modifiers: [],
+          note: '',
+        ));
+      }
+      _posSearch = '';
+      _posSearchCtrl.clear();
+    });
+  }
+
+  Widget _buildPosTab(bool isDark) {
     final cats = _mergedCategories();
     final activeCat = cats.firstWhere((c) => c.id == _posCatId, orElse: () => cats.first);
     final q = _posSearch.trim().toLowerCase();
     final items = q.isNotEmpty
         ? cats.expand((c) => c.items).where((i) => i.name.toLowerCase().contains(q)).toList()
         : activeCat.items;
-    final total = _posCart.fold<int>(0, (s, c) => s + c.unitPrice * c.qty);
+    final subTotal = _posCart.fold<int>(0, (s, c) => s + c.unitPrice * c.qty);
+    final total = max(0, subTotal + _posShippingFee - _posDiscount);
+    final cmdMatch = _parsePosCommand(_posSearch, subTotal);
 
-    return Column(
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 100),
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-          child: TextField(
-            decoration: InputDecoration(
-              hintText: '🔍 Tìm món nhanh...',
-              filled: true,
-              fillColor: Colors.white,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+        if (_editingOrder != null)
+          Card(
+            color: const Color(0xFFFEF3C7),
+            child: ListTile(
+              title: Text('✏️ Đang sửa đơn #${_editingOrder!['orderCode']}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF92400E))),
+              trailing: TextButton(
+                onPressed: () => setState(() {
+                  _editingOrder = null;
+                  _posCart.clear();
+                  _posCustCtrl.clear();
+                  _posShippingFee = 0;
+                  _posDiscount = 0;
+                  _tabIndex = 1;
+                }),
+                child: const Text('Hủy sửa'),
+              ),
             ),
-            onChanged: (v) => setState(() => _posSearch = v),
           ),
+        TextField(
+          controller: _posSearchCtrl,
+          decoration: InputDecoration(
+            hintText: 'Tìm món hoặc gõ: ship 15k, giảm 10k, Bánh gà 10k...',
+            prefixIcon: const Icon(Icons.search),
+            suffixIcon: _posSearch.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: () => setState(() {
+                      _posSearch = '';
+                      _posSearchCtrl.clear();
+                    }),
+                  )
+                : null,
+            filled: true,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+            isDense: true,
+          ),
+          onChanged: (v) => setState(() => _posSearch = v),
+          onSubmitted: (_) {
+            if (cmdMatch != null) _applyPosCommand(cmdMatch);
+          },
         ),
+        if (cmdMatch != null) ...[
+          const SizedBox(height: 8),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+            onPressed: () => _applyPosCommand(cmdMatch),
+            child: Text('✓ Áp dụng: ${cmdMatch.label}'),
+          ),
+        ],
+        const SizedBox(height: 8),
         SizedBox(
-          height: 40,
+          height: 38,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
             itemCount: cats.length,
             separatorBuilder: (_, __) => const SizedBox(width: 6),
             itemBuilder: (_, i) {
               final c = cats[i];
-              final sel = c.id == _posCatId && q.isEmpty;
+              final selected = _posCatId == c.id && q.isEmpty;
               return ChoiceChip(
                 label: Text(c.name),
-                selected: sel,
+                selected: selected,
                 onSelected: (_) => setState(() {
                   _posSearch = '';
+                  _posSearchCtrl.clear();
                   _posCatId = c.id;
                 }),
               );
             },
           ),
         ),
-        const SizedBox(height: 6),
-        Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              childAspectRatio: 2.1,
-              crossAxisSpacing: 8,
-              mainAxisSpacing: 8,
-            ),
-            itemCount: items.length,
-            itemBuilder: (_, i) {
-              final item = items[i];
-              return InkWell(
-                onTap: () => _onTapPosItem(item),
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
+        const SizedBox(height: 8),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: 2.3, crossAxisSpacing: 8, mainAxisSpacing: 8),
+          itemCount: items.length,
+          itemBuilder: (_, i) {
+            final item = items[i];
+            return InkWell(
+              onTap: () => _onTapPosItem(item),
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                      const SizedBox(height: 4),
-                      Text(fmtVnd(item.price), style: const TextStyle(color: Color(0xFF0F766E), fontWeight: FontWeight.w800, fontSize: 12.5)),
+                      const SizedBox(height: 2),
+                      Text(fmtVnd(item.price), style: const TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.w800, fontSize: 12)),
                     ],
                   ),
                 ),
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
-        if (_posCart.isNotEmpty)
-          Container(
+        const SizedBox(height: 12),
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          child: Padding(
             padding: const EdgeInsets.all(12),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, -2))],
-            ),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 130),
-                  child: ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: _posCart.length,
-                    itemBuilder: (_, idx) {
-                      final line = _posCart[idx];
-                      return Row(
-                        children: [
-                          Expanded(child: Text('${line.name} ${line.modifiers.isNotEmpty ? "(${line.modifiers.map((m) => m['name']).join(', ')})" : ''}', style: const TextStyle(fontSize: 12.5))),
-                          IconButton(
-                            icon: const Icon(Icons.remove_circle_outline, size: 20),
-                            onPressed: () => setState(() {
-                              line.qty -= 1;
-                              if (line.qty <= 0) _posCart.removeAt(idx);
-                            }),
+                if (_posCart.isEmpty)
+                  const Text('Chưa chọn món nào.', style: TextStyle(color: Colors.grey))
+                else
+                  for (int i = 0; i < _posCart.length; i++)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_posCart[i].name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                              if (_posCart[i].modifiers.isNotEmpty)
+                                Text(_posCart[i].modifiers.map((m) => m['name']).join(', '), style: const TextStyle(fontSize: 11.5, color: Color(0xFF2563EB))),
+                            ],
                           ),
-                          Text('${line.qty}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                          IconButton(
-                            icon: const Icon(Icons.add_circle_outline, size: 20),
-                            onPressed: () => setState(() => line.qty += 1),
-                          ),
-                          Text(fmtVnd(line.unitPrice * line.qty), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 6),
+                        ),
+                        IconButton(icon: const Icon(Icons.remove_circle_outline, size: 20), onPressed: () => setState(() { if (--_posCart[i].qty <= 0) _posCart.removeAt(i); })),
+                        Text('${_posCart[i].qty}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        IconButton(icon: const Icon(Icons.add_circle_outline, size: 20), onPressed: () => setState(() => _posCart[i].qty++)),
+                        SizedBox(width: 70, child: Text(fmtVnd(_posCart[i].unitPrice * _posCart[i].qty), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold))),
+                      ],
+                    ),
+                const Divider(),
+                Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Tổng tiền hàng'), Text(fmtVnd(subTotal))]),
+                if (_posShippingFee > 0)
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    Row(children: [const Text('Phí ship'), IconButton(icon: const Icon(Icons.close, size: 15, color: Colors.red), onPressed: () => setState(() => _posShippingFee = 0))]),
+                    Text(fmtVnd(_posShippingFee)),
+                  ]),
+                if (_posDiscount > 0)
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    Row(children: [const Text('Giảm giá', style: TextStyle(color: Colors.red)), IconButton(icon: const Icon(Icons.close, size: 15), onPressed: () => setState(() => _posDiscount = 0))]),
+                    Text('-${fmtVnd(_posDiscount)}', style: const TextStyle(color: Colors.red)),
+                  ]),
+                const Divider(),
                 Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Expanded(
-                      child: ChoiceChip(
-                        label: const Center(child: Text('Tiền mặt')),
-                        selected: _posPayMethod == 'cash',
-                        onSelected: (_) => setState(() => _posPayMethod = 'cash'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ChoiceChip(
-                        label: const Center(child: Text('Hiện VietQR')),
-                        selected: _posPayMethod == 'vietqr',
-                        onSelected: (_) => setState(() => _posPayMethod = 'vietqr'),
-                      ),
-                    ),
+                    const Text('Tổng cộng', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+                    Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFF2563EB))),
                   ],
                 ),
                 const SizedBox(height: 8),
+                TextField(
+                  controller: _posCustCtrl,
+                  decoration: InputDecoration(
+                    hintText: 'Tên khách (không bắt buộc)',
+                    filled: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(child: ChoiceChip(label: const Center(child: Text('Tiền mặt')), selected: _posPayMethod == 'cash', onSelected: (_) => setState(() => _posPayMethod = 'cash'))),
+                    const SizedBox(width: 8),
+                    Expanded(child: ChoiceChip(label: const Center(child: Text('Hiện VietQR')), selected: _posPayMethod == 'vietqr', onSelected: (_) => setState(() => _posPayMethod = 'vietqr'))),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
-                  height: 44,
                   child: FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
-                    onPressed: () => _submitPosOrder(total),
-                    child: Text('Tạo đơn & Đẩy vào Bếp · ${fmtVnd(total)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB), padding: const EdgeInsets.symmetric(vertical: 14)),
+                    onPressed: _posCart.isEmpty ? null : () => _submitPosOrder(total),
+                    child: Text(_editingOrder != null ? 'Lưu sửa đơn #${_editingOrder!['orderCode']}' : 'Tạo đơn & Đẩy vào Bếp',
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
                   ),
                 ),
               ],
             ),
           ),
+        ),
       ],
     );
   }
 
-  void _onTapPosItem(MenuItemData item) {
+  Future<void> _onTapPosItem(MenuItem item) async {
     if (item.modifierIds.isEmpty) {
       setState(() {
         final idx = _posCart.indexWhere((c) => c.id == item.id && c.modifiers.isEmpty && c.note.isEmpty);
-        if (idx >= 0) _posCart[idx].qty += 1;
-        else _posCart.add(CartLine(id: item.id, name: item.name, qty: 1, unitPrice: item.price));
+        if (idx >= 0) _posCart[idx].qty++;
+        else _posCart.add(CartLine(id: item.id, name: item.name, qty: 1, unitPrice: item.price, modifiers: [], note: ''));
       });
       return;
     }
-    _showModifierSheet(item);
-  }
-
-  Future<void> _showModifierSheet(MenuItemData item) async {
-    final selected = <String, Set<String>>{};
+    final modGroups = _mergedModifiers();
+    final sel = <String, Map<String, int>>{};
     for (final gid in item.modifierIds) {
-      final g = kModifierGroups[gid];
+      final g = modGroups[gid];
       if (g == null) continue;
-      selected[gid] = {};
-      if (g.required && g.options.isNotEmpty) selected[gid]!.add(g.options.first.name);
+      sel[gid] = {};
+      if (g.required && g.options.isNotEmpty) sel[gid]![g.options.first.name] = 1;
     }
     int qty = 1;
     final noteCtrl = TextEditingController();
-
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) {
-          int extra = 0;
-          for (final gid in item.modifierIds) {
-            final g = kModifierGroups[gid];
-            if (g == null) continue;
-            for (final o in g.options) {
-              if (selected[gid]?.contains(o.name) == true) extra += o.price;
-            }
-          }
-          return Padding(
-            padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${item.name} · ${fmtVnd(item.price)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-                  const SizedBox(height: 10),
-                  for (final gid in item.modifierIds)
-                    if (kModifierGroups[gid] != null) ...[
-                      Text(kModifierGroups[gid]!.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                      ...kModifierGroups[gid]!.options.map((opt) {
-                        final g = kModifierGroups[gid]!;
-                        final isOn = selected[gid]!.contains(opt.name);
-                        return CheckboxListTile(
-                          dense: true,
-                          value: isOn,
-                          title: Text(opt.name),
-                          secondary: Text(opt.price > 0 ? '+${fmtVnd(opt.price)}' : '0 đ'),
-                          onChanged: (_) => setS(() {
-                            if (g.maxSelect == 1) {
-                              selected[gid]!.clear();
-                              if (!isOn || g.required) selected[gid]!.add(opt.name);
+        builder: (ctx, setM) => Padding(
+          padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${item.name} · ${fmtVnd(item.price)}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                for (final gid in item.modifierIds)
+                  if (modGroups[gid] != null) ...[
+                    Text('${modGroups[gid]!.name} (${modGroups[gid]!.ruleSummary})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    for (final opt in modGroups[gid]!.options)
+                      CheckboxListTile(
+                        dense: true,
+                        title: Text(opt.name),
+                        secondary: Text(opt.price > 0 ? '+${fmtVnd(opt.price)}' : '0 đ'),
+                        value: (sel[gid]?[opt.name] ?? 0) > 0,
+                        onChanged: (v) {
+                          setM(() {
+                            if (modGroups[gid]!.maxSelect == 1) {
+                              sel[gid] = {if (v == true || modGroups[gid]!.required) opt.name: 1};
                             } else {
-                              if (isOn) selected[gid]!.remove(opt.name);
-                              else selected[gid]!.add(opt.name);
+                              if (v == true) sel[gid]![opt.name] = 1;
+                              else sel[gid]!.remove(opt.name);
                             }
-                          }),
-                        );
-                      }),
-                    ],
-                  TextField(controller: noteCtrl, decoration: const InputDecoration(hintText: 'Ghi chú món...')),
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text('Số lượng', style: TextStyle(fontWeight: FontWeight.bold)),
-                      Row(
-                        children: [
-                          IconButton(onPressed: () { if (qty > 1) setS(() => qty--); }, icon: const Icon(Icons.remove_circle_outline)),
-                          Text('$qty', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                          IconButton(onPressed: () => setS(() => qty++), icon: const Icon(Icons.add_circle_outline)),
-                        ],
+                          });
+                        },
                       ),
-                    ],
-                  ),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
+                  ],
+                TextField(controller: noteCtrl, decoration: const InputDecoration(hintText: 'Ghi chú món...', isDense: true)),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(children: [
+                      IconButton(onPressed: () { if (qty > 1) setM(() => qty--); }, icon: const Icon(Icons.remove_circle_outline)),
+                      Text('$qty', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      IconButton(onPressed: () => setM(() => qty++), icon: const Icon(Icons.add_circle_outline)),
+                    ]),
+                    FilledButton(
                       onPressed: () {
                         final mods = <Map<String, dynamic>>[];
+                        int extra = 0;
                         for (final gid in item.modifierIds) {
-                          final g = kModifierGroups[gid];
+                          final g = modGroups[gid];
                           if (g == null) continue;
                           for (final opt in g.options) {
-                            if (selected[gid]!.contains(opt.name)) {
-                              mods.add({'group': g.name, 'name': opt.name, 'price': opt.price, 'qty': 1});
+                            final q = sel[gid]?[opt.name] ?? 0;
+                            if (q > 0) {
+                              mods.add({'group': g.name, 'name': opt.name, 'price': opt.price, 'qty': q});
+                              extra += opt.price * q;
                             }
                           }
                         }
@@ -1103,19 +1610,39 @@ class _HomePageState extends State<HomePage> {
                         });
                         Navigator.pop(ctx);
                       },
-                      child: Text('Thêm · ${fmtVnd((item.price + extra) * qty)}'),
+                      child: const Text('Thêm vào đơn'),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }
 
   Future<void> _submitPosOrder(int total) async {
+    if (_editingOrder != null) {
+      await FirebaseFirestore.instance.collection('orders').doc(_editingOrder!['id']).update({
+        'items': _posCart.map((c) => c.toJson()).toList(),
+        'shippingFee': _posShippingFee,
+        'discount': _posDiscount,
+        'totalAmount': total,
+        'customerName': _posCustCtrl.text.trim().isEmpty ? (_editingOrder!['customerName'] ?? 'Khách lẻ') : _posCustCtrl.text.trim(),
+        'paymentMethod': _posPayMethod,
+      });
+      setState(() {
+        _editingOrder = null;
+        _posCart.clear();
+        _posCustCtrl.clear();
+        _posShippingFee = 0;
+        _posDiscount = 0;
+        _tabIndex = 1;
+      });
+      return;
+    }
+
     final code = makeOrderCode();
     await FirebaseFirestore.instance.collection('orders').add({
       'orderCode': code,
@@ -1123,22 +1650,9 @@ class _HomePageState extends State<HomePage> {
       'status': 'doing',
       'paymentMethod': _posPayMethod,
       'paymentStatus': _posPayMethod == 'cash' ? 'paid' : 'unpaid',
-      'deliveryType': 'pickup',
-      'phone': '',
-      'address': '',
-      'mapLink': '',
-      'shippingFee': 0,
-      'distanceKm': 0,
-      'items': _posCart
-          .map((c) => {
-                'id': c.id,
-                'name': c.name,
-                'qty': c.qty,
-                'unitPrice': c.unitPrice,
-                'modifiers': c.modifiers,
-                'note': c.note,
-              })
-          .toList(),
+      'items': _posCart.map((c) => c.toJson()).toList(),
+      'shippingFee': _posShippingFee,
+      'discount': _posDiscount,
       'totalAmount': total,
       'customerName': _posCustCtrl.text.trim().isEmpty ? 'Khách tại quầy' : _posCustCtrl.text.trim(),
       'note': '',
@@ -1146,200 +1660,309 @@ class _HomePageState extends State<HomePage> {
       'createdAt': FieldValue.serverTimestamp(),
     });
     if (_posPayMethod == 'vietqr' && mounted) {
-      showDialog(
+      await showDialog(
         context: context,
-        builder: (_) => AlertDialog(
-          title: const Text('Quét VietQR thanh toán'),
+        builder: (ctx) => AlertDialog(
+          title: const Text('Khách quét VietQR thanh toán'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(
                 width: 260,
-                child: Stack(
-                  children: [
-                    Image.asset('assets/qr-meme-bg.png'),
-                    Positioned(
-                      left: 12,
-                      top: 34,
-                      width: 124,
-                      height: 124,
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)),
-                        child: Image.network(vietQrUrl(total, code)),
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: Stack(
+                    children: [
+                      Image.asset('assets/qr-meme-bg.png', fit: BoxFit.cover),
+                      Positioned(
+                        left: 12,
+                        top: 42,
+                        width: 124,
+                        height: 124,
+                        child: Container(
+                          color: Colors.white,
+                          padding: const EdgeInsets.all(3),
+                          child: Image.network(vietQrUrl(total, code)),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 8),
-              Text('MB Bank · 9917653391\nHO KINH DOANH HUHI\n${fmtVnd(total)} · HUHI $code', textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
+              const Text('MB · 9917653391 · HO KINH DOANH HUHI', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+              Text('${fmtVnd(total)} · ND: HUHI $code', style: const TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold)),
             ],
           ),
-          actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Đóng'))],
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng'))],
         ),
       );
     }
     setState(() {
       _posCart.clear();
       _posCustCtrl.clear();
+      _posShippingFee = 0;
+      _posDiscount = 0;
     });
   }
 
-  Widget _buildRevenueTab() {
-    final valid = _orders.where((o) => o['status'] != 'cancelled').toList();
-    final total = valid.fold<int>(0, (s, o) => s + ((o['totalAmount'] as num? ?? 0).toInt()));
-    final cash = valid.where((o) => o['paymentMethod'] == 'cash').fold<int>(0, (s, o) => s + ((o['totalAmount'] as num? ?? 0).toInt()));
-    final qr = valid.where((o) => o['paymentMethod'] == 'vietqr').fold<int>(0, (s, o) => s + ((o['totalAmount'] as num? ?? 0).toInt()));
+  // ==========================================
+  // TAB 0: TỔNG QUAN (Knote Overview)
+  // ==========================================
+  Widget _buildOverviewTab(bool isDark) {
+    final list = _revPeriod == 'today' ? _orders : _rangeOrders;
+    final valid = list.where((o) => o['status'] != 'cancelled').toList();
+    final total = valid.fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+    final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+
+    final itemCounts = <String, int>{};
+    for (final o in valid) {
+      for (final it in (o['items'] as List? ?? [])) {
+        final nm = it['name']?.toString() ?? '';
+        itemCounts[nm] = (itemCounts[nm] ?? 0) + (it['qty'] as num? ?? 1).toInt();
+      }
+    }
+    final topItems = itemCounts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
 
     return ListView(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 100),
       children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final p in [('today', 'Hôm nay'), ('yesterday', 'Hôm qua'), ('month', 'Tháng này'), ('all', 'Tất cả')])
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: ChoiceChip(
+                    label: Text(p.$2),
+                    selected: _revPeriod == p.$1,
+                    onSelected: (_) async {
+                      setState(() => _revPeriod = p.$1);
+                      await _loadRangeOrders(p.$1);
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
         Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: Padding(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Doanh thu hôm nay (${vnDayKey()})', style: const TextStyle(color: Colors.black54, fontWeight: FontWeight.bold)),
+                Text('Doanh thu (${valid.length} đơn)', style: const TextStyle(color: Color(0xFF9333EA), fontWeight: FontWeight.bold)),
                 const SizedBox(height: 4),
-                Text(fmtVnd(total), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFF0F766E))),
-                Text('${valid.length} đơn · Tiền mặt ${fmtVnd(cash)} · CK ${fmtVnd(qr)}'),
+                Text(fmtVnd(total), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Color(0xFFD946EF))),
+                const SizedBox(height: 6),
+                Text('Đã nhận: ${fmtVnd(paidSum)} · Còn nợ: ${fmtVnd(total - paidSum)}', style: const TextStyle(fontSize: 12.5)),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        ..._orders.map((o) => Card(
-              child: ListTile(
-                title: Text('#${o['orderCode']} · ${o['customerName'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text((o['items'] as List? ?? []).map((i) => '${i['qty']}× ${i['name']}').join(', ')),
-                trailing: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(fmtVnd(o['totalAmount'] ?? 0), style: const TextStyle(fontWeight: FontWeight.bold)),
-                    Text('${o['status']} · ${o['paymentStatus'] == 'paid' ? 'Đã TT' : 'Chờ'}', style: const TextStyle(fontSize: 11)),
-                  ],
-                ),
-              ),
-            )),
+        const SizedBox(height: 10),
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Hàng hóa bán chạy', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 8),
+                if (topItems.isEmpty)
+                  const Text('Chưa có món nào bán ra.', style: TextStyle(color: Colors.grey))
+                else
+                  for (int i = 0; i < min(8, topItems.length); i++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(child: Text('${i + 1}. ${topItems[i].key}', style: const TextStyle(fontSize: 13.5))),
+                          Text('x${topItems[i].value}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF2563EB))),
+                        ],
+                      ),
+                    ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
 
-  Widget _buildMenuEditorTab() {
+  // ==========================================
+  // TAB 3: THỰC ĐƠN (GrabMerchant Style)
+  // ==========================================
+  Widget _buildMenuEditorTab(bool isDark) {
     final cats = _mergedCategories(includeHidden: true);
+    final modGroups = _mergedModifiers();
     final q = _menuFilter.trim().toLowerCase();
-    final flat = [
-      for (final c in cats)
-        for (final i in c.items)
-          if (q.isEmpty || i.name.toLowerCase().contains(q)) (c.name, i),
-    ];
-    return Column(
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 100),
       children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
+        Row(
+          children: [
+            Expanded(
+              child: ChoiceChip(
+                label: const Center(child: Text('Món')),
+                selected: _menuSubTab == 'items',
+                onSelected: (_) => setState(() => _menuSubTab = 'items'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: ChoiceChip(
+                label: const Center(child: Text('Tuỳ chọn nhóm')),
+                selected: _menuSubTab == 'groups',
+                onSelected: (_) => setState(() => _menuSubTab = 'groups'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (_menuSubTab == 'items') ...[
+          Row(
             children: [
               Expanded(
                 child: TextField(
+                  controller: _menuSearchCtrl,
                   decoration: InputDecoration(
                     hintText: 'Tìm món cần sửa...',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _menuFilter.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: () => setState(() {
+                              _menuFilter = '';
+                              _menuSearchCtrl.clear();
+                            }),
+                          )
+                        : null,
                     filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    isDense: true,
                   ),
                   onChanged: (v) => setState(() => _menuFilter = v),
                 ),
               ),
               const SizedBox(width: 8),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
-                onPressed: _showAddMenuDialog,
-                icon: const Icon(Icons.add),
-                label: const Text('Thêm'),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF00B14F)),
+                onPressed: () => _openDishEditDialog(null),
+                child: const Text('+ Thêm'),
               ),
             ],
           ),
-        ),
-        Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            itemCount: flat.length,
-            itemBuilder: (_, idx) {
-              final (catName, item) = flat[idx];
+          const SizedBox(height: 10),
+          for (final cat in cats) ...[
+            Builder(builder: (_) {
+              final catItems = cat.items.where((i) => q.isEmpty || i.name.toLowerCase().contains(q)).toList();
+              if (q.isNotEmpty && catItems.isEmpty) return const SizedBox.shrink();
+              final isOpen = q.isNotEmpty || _openCats.contains(cat.id);
               return Card(
-                child: ListTile(
-                  title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                  subtitle: Text('$catName · ${fmtVnd(item.price)}'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.edit, color: Color(0xFF0284C7)),
-                        onPressed: () => _showEditPriceDialog(item),
-                      ),
-                      Switch(
-                        value: item.available,
-                        onChanged: (val) => FirebaseFirestore.instance.collection('menu_items').doc(item.id).set({'available': val}, SetOptions(merge: true)),
-                      ),
-                    ],
-                  ),
+                margin: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  children: [
+                    ListTile(
+                      title: Text('${cat.name} (${catItems.length} món)', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      trailing: Icon(isOpen ? Icons.expand_less : Icons.expand_more),
+                      onTap: () => setState(() {
+                        if (_openCats.contains(cat.id)) _openCats.remove(cat.id);
+                        else _openCats.add(cat.id);
+                      }),
+                    ),
+                    if (isOpen)
+                      for (final item in catItems)
+                        ListTile(
+                          title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+                          subtitle: Text('${fmtVnd(item.price)} · ${item.modifierIds.length} nhóm topping', style: const TextStyle(fontSize: 12)),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Switch(
+                                value: item.available,
+                                onChanged: (val) => FirebaseFirestore.instance.collection('menu_items').doc(item.id).set({'available': val}, SetOptions(merge: true)),
+                              ),
+                              TextButton(onPressed: () => _openDishEditDialog(item, defaultCatId: cat.id), child: const Text('Sửa')),
+                            ],
+                          ),
+                        ),
+                  ],
                 ),
               );
-            },
-          ),
-        ),
+            }),
+          ],
+        ] else ...[
+          for (final entry in modGroups.entries)
+            Card(
+              margin: const EdgeInsets.only(bottom: 8),
+              child: Column(
+                children: [
+                  ListTile(
+                    title: Text(entry.value.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    subtitle: Text('${entry.value.options.length} lựa chọn'),
+                    trailing: Icon(_openModGroups.contains(entry.key) ? Icons.expand_less : Icons.expand_more),
+                    onTap: () => setState(() {
+                      if (_openModGroups.contains(entry.key)) _openModGroups.remove(entry.key);
+                      else _openModGroups.add(entry.key);
+                    }),
+                  ),
+                  if (_openModGroups.contains(entry.key))
+                    for (final opt in entry.value.options)
+                      ListTile(
+                        dense: true,
+                        title: Text(opt.name),
+                        trailing: Text(opt.price > 0 ? '+${fmtVnd(opt.price)}' : '0 đ', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      ),
+                ],
+              ),
+            ),
+        ],
       ],
     );
   }
 
-  Future<void> _showEditPriceDialog(MenuItemData item) async {
-    final ctrl = TextEditingController(text: '${item.price}');
-    await showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Text('Đổi giá: ${item.name}'),
-        content: TextField(controller: ctrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá mới (VNĐ)')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Hủy')),
-          FilledButton(
-            onPressed: () async {
-              final p = int.tryParse(ctrl.text.trim()) ?? 0;
-              if (p > 0) {
-                await FirebaseFirestore.instance.collection('menu_items').doc(item.id).set({'price': p}, SetOptions(merge: true));
-              }
-              if (mounted) Navigator.pop(context);
-            },
-            child: const Text('Lưu'),
-          ),
-        ],
-      ),
-    );
-  }
+  Future<void> _openDishEditDialog(MenuItem? item, {String? defaultCatId}) async {
+    final nameCtrl = TextEditingController(text: item?.name ?? '');
+    final priceCtrl = TextEditingController(text: item != null ? '${item.price}' : '');
+    final descCtrl = TextEditingController(text: item?.description ?? '');
+    String catId = defaultCatId ?? kBaseCategories.first.id;
+    final mods = Set<String>.from(item?.modifierIds ?? []);
+    final allGroups = _mergedModifiers();
 
-  Future<void> _showAddMenuDialog() async {
-    String catId = kBaseCategories.first.id;
-    final nameCtrl = TextEditingController();
-    final priceCtrl = TextEditingController();
     await showDialog(
       context: context,
-      builder: (_) => StatefulBuilder(
-        builder: (ctx, setS) => AlertDialog(
-          title: const Text('Thêm món mới'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<String>(
-                value: catId,
-                items: kBaseCategories.map((c) => DropdownMenuItem(value: c.id, child: Text(c.name))).toList(),
-                onChanged: (v) { if (v != null) setS(() => catId = v); },
-              ),
-              TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên món')),
-              TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá (VNĐ)')),
-            ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(item == null ? 'Thêm món mới' : 'Sửa: ${item.name}'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  value: catId,
+                  items: [for (final c in kBaseCategories) DropdownMenuItem(value: c.id, child: Text(c.name))],
+                  onChanged: (v) { if (v != null) setD(() => catId = v); },
+                ),
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên món')),
+                TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Giá bán')),
+                TextField(controller: descCtrl, decoration: const InputDecoration(labelText: 'Mô tả')),
+                const SizedBox(height: 8),
+                for (final g in allGroups.entries)
+                  CheckboxListTile(
+                    dense: true,
+                    title: Text(g.value.name, style: const TextStyle(fontSize: 13)),
+                    value: mods.contains(g.key),
+                    onChanged: (v) => setD(() { if (v == true) mods.add(g.key); else mods.remove(g.key); }),
+                  ),
+              ],
+            ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
@@ -1347,168 +1970,130 @@ class _HomePageState extends State<HomePage> {
               onPressed: () async {
                 final n = nameCtrl.text.trim();
                 final p = int.tryParse(priceCtrl.text.trim()) ?? 0;
-                if (n.isNotEmpty && p > 0) {
-                  final id = 'custom-${DateTime.now().millisecondsSinceEpoch}';
-                  await FirebaseFirestore.instance.collection('menu_items').doc(id).set({
-                    'id': id,
-                    'categoryId': catId,
-                    'name': n,
-                    'price': p,
-                    'available': true,
-                    'isCustom': true,
-                  });
-                }
-                if (mounted) Navigator.pop(ctx);
+                if (n.isEmpty || p <= 0) return;
+                final id = item?.id ?? 'custom-${DateTime.now().millisecondsSinceEpoch}';
+                await FirebaseFirestore.instance.collection('menu_items').doc(id).set({
+                  'id': id,
+                  'name': n,
+                  'price': p,
+                  'categoryId': catId,
+                  'description': descCtrl.text.trim(),
+                  'modifierIds': mods.toList(),
+                  'available': item?.available ?? true,
+                  if (item == null || item.isCustom) 'isCustom': true,
+                }, SetOptions(merge: true));
+                if (ctx.mounted) Navigator.pop(ctx);
               },
-              child: const Text('Thêm món'),
+              child: const Text('Lưu'),
             ),
           ],
         ),
       ),
     );
   }
-}
 
-class _OrderCard extends StatefulWidget {
-  final Map<String, dynamic> order;
-  final void Function(int amount) onPaid;
-  const _OrderCard({required this.order, required this.onPaid});
-
-  @override
-  State<_OrderCard> createState() => _OrderCardState();
-}
-
-class _OrderCardState extends State<_OrderCard> {
-  bool _cancelArmed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final o = widget.order;
-    final status = o['status'] ?? 'new';
-    final isPaid = o['paymentStatus'] == 'paid';
-    final items = (o['items'] as List? ?? []);
-    final total = (o['totalAmount'] as num? ?? 0).toInt();
-
-    return Card(
-      color: status == 'new' ? const Color(0xFFFFFBEB) : Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: status == 'new' ? const Color(0xFFF59E0B) : const Color(0xFF0284C7), width: 2),
-      ),
-      margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+  // ==========================================
+  // TAB 4: NHIỀU HƠN (Knote More)
+  // ==========================================
+  Widget _buildMoreTab(bool isDark) {
+    final openCtrl = TextEditingController(text: _shopHours['openTime']?.toString() ?? '17:00');
+    final closeCtrl = TextEditingController(text: _shopHours['closeTime']?.toString() ?? '22:00');
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 100),
+      children: [
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
               children: [
-                Text('#${o['orderCode']} · ${o['customerName'] ?? 'Khách'}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: isPaid ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(isPaid ? '✓ Đã TT' : 'Chưa TT', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: isPaid ? const Color(0xFF166534) : const Color(0xFFB91C1C))),
-                ),
+                ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.asset('assets/icon.png', width: 58, height: 58)),
+                const SizedBox(height: 8),
+                const Text('Hủ Hỉ · Đậu Hủ Trứng Bắc Thảo', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                Text(widget.user.email ?? '', style: const TextStyle(color: Colors.grey, fontSize: 12.5)),
               ],
             ),
-            if (o['deliveryType'] == 'ship') ...[
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(8)),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: Column(
+            children: [
+              SwitchListTile(
+                title: const Text('🔔 Chuông báo & đọc tiền'),
+                value: _soundOn,
+                onChanged: (v) => setState(() => _soundOn = v),
+              ),
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.all(14),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    const Text('🎨 Giao diện hiển thị', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
+                    ValueListenableBuilder<ThemeMode>(
+                      valueListenable: kThemeMode,
+                      builder: (_, mode, __) => Row(
+                        children: [
+                          for (final t in [(ThemeMode.light, '☀️ Sáng'), (ThemeMode.dark, '🌙 Tối'), (ThemeMode.system, '📱 Theo máy')])
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 3),
+                                child: ChoiceChip(
+                                  label: Center(child: Text(t.$2, style: const TextStyle(fontSize: 12))),
+                                  selected: mode == t.$1,
+                                  onSelected: (_) => kThemeMode.value = t.$1,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('⏰ Giờ mở cửa đặt món (Web Order)', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
-                        Text('🛵 Giao ship (${o['distanceKm'] ?? 0} km · ${fmtVnd(o['shippingFee'] ?? 0)})', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                        const Spacer(),
-                        if ((o['phone'] ?? '').toString().isNotEmpty)
-                          GestureDetector(
-                            onTap: () => launchUrl(Uri.parse('tel:${o['phone']}')),
-                            child: Text('${o['phone']}', style: const TextStyle(color: Color(0xFF1D4ED8), fontWeight: FontWeight.bold, decoration: TextDecoration.underline)),
-                          ),
+                        Expanded(child: TextField(controller: openCtrl, decoration: const InputDecoration(labelText: 'Mở cửa', isDense: true, border: OutlineInputBorder()))),
+                        const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('→')),
+                        Expanded(child: TextField(controller: closeCtrl, decoration: const InputDecoration(labelText: 'Đóng cửa', isDense: true, border: OutlineInputBorder()))),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: () {
+                            FirebaseFirestore.instance.collection('menu_config').doc('hours').set({
+                              'openTime': openCtrl.text.trim(),
+                              'closeTime': closeCtrl.text.trim(),
+                              'enabled': _shopHours['enabled'] == true,
+                            }, SetOptions(merge: true));
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu giờ mở cửa!')));
+                          },
+                          child: const Text('Lưu'),
+                        ),
                       ],
                     ),
-                    if ((o['address'] ?? '').toString().isNotEmpty) Text('📍 ${o['address']}', style: const TextStyle(fontSize: 12)),
-                    if ((o['mapLink'] ?? '').toString().isNotEmpty)
-                      GestureDetector(
-                        onTap: () => launchUrl(Uri.parse(o['mapLink']), mode: LaunchMode.externalApplication),
-                        child: const Text('Mở Google Maps ↗', style: TextStyle(color: Color(0xFF0F766E), fontWeight: FontWeight.bold, fontSize: 12)),
-                      ),
                   ],
                 ),
               ),
             ],
-            const Divider(height: 14),
-            ...items.map((it) {
-              final mods = (it['modifiers'] as List? ?? []).map((m) => m['name']).join(', ');
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(child: Text('${it['qty']}× ${it['name']}', style: const TextStyle(fontWeight: FontWeight.w600))),
-                        Text(fmtVnd((it['unitPrice'] as num? ?? 0) * (it['qty'] as num? ?? 1))),
-                      ],
-                    ),
-                    if (mods.isNotEmpty) Text('  ↳ $mods', style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 12)),
-                    if ((it['note'] ?? '').toString().isNotEmpty) Text('  ↳ ${it['note']}', style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 12)),
-                  ],
-                ),
-              );
-            }),
-            const Divider(height: 14),
-            Row(
-              children: [
-                Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-                const Spacer(),
-                if (!isPaid)
-                  TextButton(
-                    onPressed: () {
-                      widget.onPaid(total);
-                      FirebaseFirestore.instance.collection('orders').doc(o['id']).update({'paymentStatus': 'paid'});
-                    },
-                    child: const Text('✓ Đã TT', style: TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold)),
-                  ),
-                if (status == 'new')
-                  FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0284C7)),
-                    onPressed: () => FirebaseFirestore.instance.collection('orders').doc(o['id']).update({'status': 'doing'}),
-                    child: const Text('Làm'),
-                  ),
-                if (status == 'doing')
-                  FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF0F766E)),
-                    onPressed: () => FirebaseFirestore.instance.collection('orders').doc(o['id']).update({'status': 'done', 'paymentStatus': 'paid'}),
-                    child: const Text('Xong'),
-                  ),
-                const SizedBox(width: 4),
-                TextButton(
-                  onPressed: () {
-                    if (!_cancelArmed) {
-                      setState(() => _cancelArmed = true);
-                      Future.delayed(const Duration(seconds: 4), () {
-                        if (mounted) setState(() => _cancelArmed = false);
-                      });
-                    } else {
-                      FirebaseFirestore.instance.collection('orders').doc(o['id']).update({'status': 'cancelled'});
-                    }
-                  },
-                  child: Text(_cancelArmed ? 'Chắc hủy?' : 'Hủy', style: TextStyle(color: _cancelArmed ? Colors.red : Colors.grey)),
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
-      ),
+        const SizedBox(height: 14),
+        FilledButton.tonal(
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFEE2E2), foregroundColor: const Color(0xFFB91C1C), padding: const EdgeInsets.symmetric(vertical: 14)),
+          onPressed: () => FirebaseAuth.instance.signOut(),
+          child: const Text('Đăng xuất', style: TextStyle(fontWeight: FontWeight.bold)),
+        ),
+      ],
     );
   }
 }
