@@ -136,13 +136,65 @@ jobs:
                   txt += '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}\n'
               grv.write_text(txt)
 
-          # 3. Patch MainActivity package to match com.huhi.bep namespace
+          # 3. Patch MainActivity package to match com.huhi.bep namespace & add background settings channel
           for ext in ("kt", "java"):
               src = Path(f"android/app/src/main/{'kotlin' if ext == 'kt' else 'java'}/com/huhi/huhi_bep/MainActivity.{ext}")
               if src.exists():
                   dst_dir = src.parent.parent / "bep"
                   dst_dir.mkdir(parents=True, exist_ok=True)
-                  (dst_dir / f"MainActivity.{ext}").write_text(src.read_text().replace("com.huhi.huhi_bep", "com.huhi.bep"))
+                  if ext == "kt":
+                      kt_code = (
+                          'package com.huhi.bep\n\n'
+                          'import android.content.Intent\n'
+                          'import android.net.Uri\n'
+                          'import android.os.Build\n'
+                          'import android.os.PowerManager\n'
+                          'import android.provider.Settings\n'
+                          'import io.flutter.embedding.android.FlutterActivity\n'
+                          'import io.flutter.embedding.engine.FlutterEngine\n'
+                          'import io.flutter.plugin.common.MethodChannel\n\n'
+                          'class MainActivity : FlutterActivity() {\n'
+                          '    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n'
+                          '        super.configureFlutterEngine(flutterEngine)\n'
+                          '        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.huhi.bep/background").setMethodCallHandler { call, result ->\n'
+                          '            when (call.method) {\n'
+                          '                "requestIgnoreBattery" -> {\n'
+                          '                    try {\n'
+                          '                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {\n'
+                          '                            val pm = getSystemService(POWER_SERVICE) as PowerManager\n'
+                          '                            if (!pm.isIgnoringBatteryOptimizations(packageName)) {\n'
+                          '                                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))\n'
+                          '                                startActivity(intent)\n'
+                          '                            } else {\n'
+                          '                                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))\n'
+                          '                                startActivity(intent)\n'
+                          '                            }\n'
+                          '                        }\n'
+                          '                        result.success(true)\n'
+                          '                    } catch (e: Exception) {\n'
+                          '                        try {\n'
+                          '                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))\n'
+                          '                        } catch (_: Exception) {}\n'
+                          '                        result.success(false)\n'
+                          '                    }\n'
+                          '                }\n'
+                          '                "openAppSettings" -> {\n'
+                          '                    try {\n'
+                          '                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))\n'
+                          '                        result.success(true)\n'
+                          '                    } catch (e: Exception) {\n'
+                          '                        result.success(false)\n'
+                          '                    }\n'
+                          '                }\n'
+                          '                else -> result.notImplemented()\n'
+                          '            }\n'
+                          '        }\n'
+                          '    }\n'
+                          '}\n'
+                      )
+                      (dst_dir / "MainActivity.kt").write_text(kt_code)
+                  else:
+                      (dst_dir / f"MainActivity.{ext}").write_text(src.read_text().replace("com.huhi.huhi_bep", "com.huhi.bep"))
                   src.unlink()
 
           # 4. Patch AndroidManifest.xml
@@ -150,10 +202,16 @@ jobs:
           if mf.exists():
               mtxt = mf.read_text()
               perms = []
-              if "android.permission.INTERNET" not in mtxt:
-                  perms.append('<uses-permission android:name="android.permission.INTERNET"/>')
-              if "android.permission.POST_NOTIFICATIONS" not in mtxt:
-                  perms.append('<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>')
+              for perm in (
+                  "android.permission.INTERNET",
+                  "android.permission.POST_NOTIFICATIONS",
+                  "android.permission.WAKE_LOCK",
+                  "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS",
+                  "android.permission.RECEIVE_BOOT_COMPLETED",
+                  "android.permission.FOREGROUND_SERVICE",
+              ):
+                  if perm not in mtxt:
+                      perms.append(f'<uses-permission android:name="{perm}"/>')
               if perms:
                   mtxt = mtxt.replace("<application", "\n    ".join(perms) + "\n    <application", 1)
               mtxt = re.sub(r'android:label="[^"]*"', 'android:label="HUHI POS"', mtxt, count=1)

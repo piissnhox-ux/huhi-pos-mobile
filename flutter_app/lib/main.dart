@@ -10,6 +10,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -500,6 +501,26 @@ class _HomePageState extends State<HomePage> {
     super.initState();
     _initTts();
     _listenFirestore();
+    _startAndroidKeepAlive();
+  }
+
+  Future<void> _startAndroidKeepAlive() async {
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    const details = NotificationDetails(
+      android: AndroidNotificationDetails(
+        'huhi_keepalive',
+        'HUHI Chạy ngầm',
+        importance: Importance.low,
+        priority: Priority.low,
+        ongoing: true,
+        autoCancel: false,
+        playSound: false,
+        enableVibration: false,
+      ),
+    );
+    try {
+      await kNotif.show(8888, 'HUHI POS đang chạy ngầm', 'Sẵn sàng nhận thông báo đơn mới & chuyển khoản', details);
+    } catch (_) {}
   }
 
   Future<void> _initTts() async {
@@ -3149,6 +3170,21 @@ class _HomePageState extends State<HomePage> {
                 value: _soundOn,
                 onChanged: (v) => setState(() => _soundOn = v),
               ),
+              if (defaultTargetPlatform == TargetPlatform.android) ...[
+                const Divider(height: 1),
+                ListTile(
+                  title: const Text('🔋 Cho phép chạy ngầm & Tự khởi động'),
+                  subtitle: const Text('Tắt tiết kiệm pin để nhận đơn khi ẩn app / trên màn hình xe', style: TextStyle(fontSize: 12)),
+                  trailing: FilledButton.tonal(
+                    onPressed: () async {
+                      try {
+                        await const MethodChannel('com.huhi.bep/background').invokeMethod('requestIgnoreBattery');
+                      } catch (_) {}
+                    },
+                    child: const Text('Mở cài đặt'),
+                  ),
+                ),
+              ],
               const Divider(height: 1),
               Padding(
                 padding: const EdgeInsets.all(14),
