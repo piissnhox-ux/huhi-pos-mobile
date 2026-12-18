@@ -1654,8 +1654,19 @@ class _HomePageState extends State<HomePage> {
       }
     }
     final allBaseItems = baseCats.expand((c) => c.items).toList();
-    final bestItems = List<MenuItemData>.from(allBaseItems)
-      ..sort((a, b) => (soldCounts[b.id] ?? soldCounts[b.name] ?? 0).compareTo(soldCounts[a.id] ?? soldCounts[a.name] ?? 0));
+    const fallbackBestIds = ['bt-3', 'bt-6', 'dau-ngay', 'dau-mam', 'tra-tac'];
+    final List<MenuItemData> bestItems;
+    if (soldCounts.isNotEmpty) {
+      bestItems = allBaseItems
+          .where((i) => (soldCounts[i.id] ?? soldCounts[i.name] ?? 0) > 0)
+          .toList()
+        ..sort((a, b) => (soldCounts[b.id] ?? soldCounts[b.name] ?? 0).compareTo(soldCounts[a.id] ?? soldCounts[a.name] ?? 0));
+    } else {
+      bestItems = fallbackBestIds
+          .map((id) => allBaseItems.cast<MenuItemData?>().firstWhere((i) => i?.id == id, orElse: () => null))
+          .whereType<MenuItemData>()
+          .toList();
+    }
     final cats = [
       MenuCategoryData('__best__', '🔥 Bán chạy', bestItems.take(12).toList()),
       ...baseCats,
