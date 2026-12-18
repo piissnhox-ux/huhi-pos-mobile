@@ -109,11 +109,11 @@ class HuhiBepApp extends StatelessWidget {
     final isDark = b == Brightness.dark;
     final borderCol = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
     final fillCol = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
-    final cardCol = isDark ? const Color(0xFF1E293B) : Colors.white.withOpacity(0.88);
+    final cardCol = isDark ? const Color(0xFF1E293B).withOpacity(0.86) : Colors.white.withOpacity(0.88);
     return ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB), brightness: b),
       useMaterial3: true,
-      scaffoldBackgroundColor: isDark ? const Color(0xFF090D16) : const Color(0xFFFFFBEB),
+      scaffoldBackgroundColor: isDark ? const Color(0xFF070B14) : const Color(0xFFFFFBEB),
       cardTheme: CardThemeData(
         color: cardCol,
         elevation: 0,
@@ -145,7 +145,7 @@ class HuhiBepApp extends StatelessWidget {
       valueListenable: kThemeMode,
       builder: (_, mode, __) {
         return MaterialApp(
-          title: 'HUHI Knote',
+          title: 'HUHI POS',
           debugShowCheckedModeBanner: false,
           themeMode: mode,
           theme: _buildTheme(Brightness.light),
@@ -246,7 +246,7 @@ class _LoginPageState extends State<LoginPage> {
                   child: Image.asset('assets/icon.png', width: 74, height: 74),
                 ),
                 const SizedBox(height: 12),
-                const Text('HUHI Knote · Bếp & Bán hàng', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                const Text('HUHI POS · Bếp & Bán hàng', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 6),
                 const Text(
                   'Đăng nhập bằng Google để nhận đơn real-time, nghe đọc tiền & quản lý menu.',
@@ -371,6 +371,7 @@ class _HomePageState extends State<HomePage> {
   String _posPayMethod = 'cash';
   int _posShippingFee = 0;
   int _posDiscount = 0;
+  String _posOrderNote = '';
   final TextEditingController _posCustCtrl = TextEditingController();
 
   // Menu editor (Grab style)
@@ -772,7 +773,7 @@ class _HomePageState extends State<HomePage> {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: isDark
-                      ? const [Color(0xFF090D16), Color(0xFF111827), Color(0xFF1E1B12)]
+                      ? const [Color(0xFF070B14), Color(0xFF0F172A), Color(0xFF171C2E)]
                       : const [Color(0xFFFFFBEB), Color(0xFFFEF3C7), Color(0xFFFDE68A)],
                 ),
               ),
@@ -788,7 +789,7 @@ class _HomePageState extends State<HomePage> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    (isDark ? const Color(0xFFF59E0B) : const Color(0xFFFBBF24)).withOpacity(isDark ? 0.14 : 0.32),
+                    (isDark ? const Color(0xFFF59E0B) : const Color(0xFFFBBF24)).withOpacity(isDark ? 0.20 : 0.32),
                     Colors.transparent,
                   ],
                 ),
@@ -805,13 +806,31 @@ class _HomePageState extends State<HomePage> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    (isDark ? const Color(0xFF3B82F6) : const Color(0xFFF59E0B)).withOpacity(isDark ? 0.12 : 0.22),
+                    (isDark ? const Color(0xFF3B82F6) : const Color(0xFFF59E0B)).withOpacity(isDark ? 0.18 : 0.22),
                     Colors.transparent,
                   ],
                 ),
               ),
             ),
           ),
+          if (isDark)
+            Positioned(
+              bottom: -60,
+              left: 40,
+              child: Container(
+                width: 260,
+                height: 260,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      const Color(0xFFD97706).withOpacity(0.14),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
           Column(
             children: [
               if (_bankEvents.isNotEmpty) _buildBankBanner(_bankEvents.first),
@@ -1402,6 +1421,7 @@ class _HomePageState extends State<HomePage> {
                         _posPayMethod = o['paymentMethod']?.toString() ?? 'cash';
                         _posShippingFee = shipFee;
                         _posDiscount = disc;
+                        _posOrderNote = o['note']?.toString() ?? '';
                         _tabIndex = 2;
                       });
                     },
@@ -1723,6 +1743,7 @@ class _HomePageState extends State<HomePage> {
                     _posCustCtrl.clear();
                     _posShippingFee = 0;
                     _posDiscount = 0;
+                    _posOrderNote = '';
                     _tabIndex = 1;
                   }),
                   child: const Text('Hủy sửa'),
@@ -1749,7 +1770,16 @@ class _HomePageState extends State<HomePage> {
             ),
             onChanged: (v) => setState(() => _posSearch = v),
             onSubmitted: (_) {
-              if (cmdMatch != null) _applyPosCommand(cmdMatch);
+              if (cmdMatch != null) {
+                _applyPosCommand(cmdMatch);
+              } else if (_posSearch.trim().isNotEmpty) {
+                final txt = _posSearch.trim();
+                setState(() {
+                  _posOrderNote = _posOrderNote.isEmpty ? txt : '$_posOrderNote; $txt';
+                  _posSearch = '';
+                  _posSearchCtrl.clear();
+                });
+              }
             },
           ),
           if (cmdMatch != null) ...[
@@ -1760,6 +1790,23 @@ class _HomePageState extends State<HomePage> {
                 style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
                 onPressed: () => _applyPosCommand(cmdMatch),
                 child: Text('✓ Áp dụng: ${cmdMatch.label}'),
+              ),
+            ),
+          ] else if (_posSearch.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                onPressed: () {
+                  final txt = _posSearch.trim();
+                  setState(() {
+                    _posOrderNote = _posOrderNote.isEmpty ? txt : '$_posOrderNote; $txt';
+                    _posSearch = '';
+                    _posSearchCtrl.clear();
+                  });
+                },
+                icon: const Icon(Icons.edit_note_rounded, size: 18),
+                label: Text('Lưu vào ghi chú đơn: "${_posSearch.trim()}"', maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
             ),
           ],
@@ -1844,16 +1891,30 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                     ),
-                  if (_posShippingFee > 0 || _posDiscount > 0)
+                  if (_posShippingFee > 0 || _posDiscount > 0 || _posOrderNote.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (_posShippingFee > 0)
-                            GestureDetector(onTap: () => setState(() => _posShippingFee = 0), child: Text('Ship: ${fmtVnd(_posShippingFee)} ✕', style: const TextStyle(fontSize: 11.5, color: Colors.grey))),
-                          if (_posDiscount > 0)
-                            GestureDetector(onTap: () => setState(() => _posDiscount = 0), child: Text('Giảm: -${fmtVnd(_posDiscount)} ✕', style: const TextStyle(fontSize: 11.5, color: Colors.red))),
+                          if (_posShippingFee > 0 || _posDiscount > 0)
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                if (_posShippingFee > 0)
+                                  GestureDetector(onTap: () => setState(() => _posShippingFee = 0), child: Text('Ship: ${fmtVnd(_posShippingFee)} ✕', style: const TextStyle(fontSize: 11.5, color: Colors.grey))),
+                                if (_posDiscount > 0)
+                                  GestureDetector(onTap: () => setState(() => _posDiscount = 0), child: Text('Giảm: -${fmtVnd(_posDiscount)} ✕', style: const TextStyle(fontSize: 11.5, color: Colors.red))),
+                              ],
+                            ),
+                          if (_posOrderNote.isNotEmpty)
+                            GestureDetector(
+                              onTap: () => setState(() => _posOrderNote = ''),
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text('📝 Ghi chú: $_posOrderNote ✕', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -2025,6 +2086,7 @@ class _HomePageState extends State<HomePage> {
         'totalAmount': total,
         'customerName': _posCustCtrl.text.trim().isEmpty ? (_editingOrder!['customerName'] ?? 'Khách lẻ') : _posCustCtrl.text.trim(),
         'paymentMethod': _posPayMethod,
+        'note': _posOrderNote.trim(),
       });
       setState(() {
         _editingOrder = null;
@@ -2032,6 +2094,7 @@ class _HomePageState extends State<HomePage> {
         _posCustCtrl.clear();
         _posShippingFee = 0;
         _posDiscount = 0;
+        _posOrderNote = '';
         _tabIndex = 1;
       });
       return;
@@ -2049,7 +2112,7 @@ class _HomePageState extends State<HomePage> {
       'discount': _posDiscount,
       'totalAmount': total,
       'customerName': _posCustCtrl.text.trim().isEmpty ? 'Khách tại quầy' : _posCustCtrl.text.trim(),
-      'note': '',
+      'note': _posOrderNote.trim(),
       'dayKey': vnDayKey(),
       'createdAt': FieldValue.serverTimestamp(),
     });
@@ -2058,6 +2121,7 @@ class _HomePageState extends State<HomePage> {
       _posCustCtrl.clear();
       _posShippingFee = 0;
       _posDiscount = 0;
+      _posOrderNote = '';
       _tabIndex = 1;
     });
   }

@@ -146,7 +146,7 @@ jobs:
                   perms.append('<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>')
               if perms:
                   mtxt = mtxt.replace("<application", "\n    ".join(perms) + "\n    <application", 1)
-              mtxt = re.sub(r'android:label="[^"]*"', 'android:label="HUHI Bếp"', mtxt, count=1)
+              mtxt = re.sub(r'android:label="[^"]*"', 'android:label="HUHI POS"', mtxt, count=1)
               mf.write_text(mtxt)
           PY
 
@@ -208,7 +208,7 @@ jobs:
           if ip.exists():
               with ip.open("rb") as f:
                   pl = plistlib.load(f)
-              pl["CFBundleDisplayName"] = "HUHI Bếp"
+              pl["CFBundleDisplayName"] = "HUHI POS"
               pl["NSPhotoLibraryUsageDescription"] = "Chọn ảnh món ăn từ thư viện để cập nhật thực đơn HUHI."
               pl["NSCameraUsageDescription"] = "Chụp ảnh món ăn để cập nhật thực đơn HUHI."
               pl["UIBackgroundModes"] = list(dict.fromkeys(pl.get("UIBackgroundModes", []) + ["audio"]))
