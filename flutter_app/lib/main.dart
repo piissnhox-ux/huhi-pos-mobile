@@ -296,6 +296,7 @@ class _HomePageState extends State<HomePage> {
   Map<String, Map<String, dynamic>> _menuOverrides = {};
   Map<String, Map<String, dynamic>> _modOverrides = {};
   Map<String, dynamic> _shopHours = {'enabled': true, 'openTime': '17:00', 'closeTime': '22:00'};
+  Map<String, dynamic> _shopGift = {'enabled': false, 'minAmount': 100000, 'giftName': '1 móc khóa HUHI'};
 
   final Set<String> _seenOrders = {};
   final Map<String, String> _orderSignatures = {};
@@ -311,6 +312,7 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription? _subMenu;
   StreamSubscription? _subMods;
   StreamSubscription? _subHours;
+  StreamSubscription? _subGift;
 
   // POS / Edit order state
   Map<String, dynamic>? _editingOrder;
@@ -527,6 +529,12 @@ class _HomePageState extends State<HomePage> {
         setState(() => _shopHours = {'enabled': true, 'openTime': '17:00', 'closeTime': '22:00', ...?snap.data()});
       }
     });
+
+    _subGift = FirebaseFirestore.instance.collection('menu_config').doc('gift').snapshots().listen((snap) {
+      if (snap.exists && mounted) {
+        setState(() => _shopGift = {'enabled': false, 'minAmount': 100000, 'giftName': '1 móc khóa HUHI', ...?snap.data()});
+      }
+    });
   }
 
   Future<void> _loadRangeOrders(String period) async {
@@ -590,6 +598,7 @@ class _HomePageState extends State<HomePage> {
     _subMenu?.cancel();
     _subMods?.cancel();
     _subHours?.cancel();
+    _subGift?.cancel();
     _player.dispose();
     _tts.stop();
     _posCustCtrl.dispose();
@@ -1815,12 +1824,20 @@ class _HomePageState extends State<HomePage> {
                 onSelected: (_) => setState(() => _menuSubTab = 'items'),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Expanded(
               child: ChoiceChip(
-                label: const Center(child: Text('Tuỳ chọn nhóm')),
+                label: const Center(child: Text('Tuỳ chọn')),
                 selected: _menuSubTab == 'groups',
                 onSelected: (_) => setState(() => _menuSubTab = 'groups'),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: ChoiceChip(
+                label: const Center(child: Text('🎁 Quà')),
+                selected: _menuSubTab == 'gift',
+                onSelected: (_) => setState(() => _menuSubTab = 'gift'),
               ),
             ),
           ],
@@ -1923,6 +1940,53 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
             ),
+        ] else ...[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('🎁 Setup tặng quà theo hóa đơn', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Bật chương trình tặng quà'),
+                    value: _shopGift['enabled'] == true,
+                    onChanged: (v) {
+                      setState(() => _shopGift['enabled'] = v);
+                      FirebaseFirestore.instance.collection('menu_config').doc('gift').set({'enabled': v}, SetOptions(merge: true));
+                    },
+                  ),
+                  Builder(builder: (_) {
+                    final minCtrl = TextEditingController(text: '${_shopGift['minAmount'] ?? 100000}');
+                    final nameCtrl = TextEditingController(text: _shopGift['giftName']?.toString() ?? '1 móc khóa HUHI');
+                    return Column(
+                      children: [
+                        TextField(controller: minCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Đơn từ (VNĐ)', border: OutlineInputBorder(), isDense: true)),
+                        const SizedBox(height: 10),
+                        TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Quà tặng kèm', border: OutlineInputBorder(), isDense: true)),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: () {
+                              FirebaseFirestore.instance.collection('menu_config').doc('gift').set({
+                                'enabled': _shopGift['enabled'] == true,
+                                'minAmount': int.tryParse(minCtrl.text.trim()) ?? 100000,
+                                'giftName': nameCtrl.text.trim().isEmpty ? '1 móc khóa HUHI' : nameCtrl.text.trim(),
+                              }, SetOptions(merge: true));
+                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu setup quà tặng!')));
+                            },
+                            child: const Text('Lưu setup quà'),
+                          ),
+                        ),
+                      ],
+                    );
+                  }),
+                ],
+              ),
+            ),
+          ),
         ],
       ],
     );
