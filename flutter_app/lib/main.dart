@@ -6,10 +6,12 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'menu_data.dart';
@@ -347,7 +349,7 @@ class _HomePageState extends State<HomePage> {
     await _tts.setVolume(1.0);
   }
 
-  Map<String, ModifierGroup> _mergedModifiers() {
+  Map<String, ModifierGroup> _mergedModifiers({bool includeUnavailable = false}) {
     final map = <String, ModifierGroup>{};
     kModifierGroups.forEach((id, g) {
       map[id] = ModifierGroup(
@@ -356,7 +358,7 @@ class _HomePageState extends State<HomePage> {
         required: g.required,
         maxSelect: g.maxSelect,
         allowQuantity: g.allowQuantity,
-        options: g.options.map((o) => ModifierOption(o.name, o.price)).toList(),
+        options: g.options.map((o) => ModifierOption(o.name, o.price, available: o.available)).toList(),
       );
     });
     _modOverrides.forEach((id, raw) {
@@ -364,8 +366,12 @@ class _HomePageState extends State<HomePage> {
         map.remove(id);
       } else {
         final opts = (raw['options'] as List? ?? [])
-            .where((o) => o is Map && o['available'] != false)
-            .map((o) => ModifierOption(o['name']?.toString() ?? '', (o['price'] as num? ?? 0).toInt()))
+            .where((o) => o is Map && (includeUnavailable || o['available'] != false))
+            .map((o) => ModifierOption(
+                  o['name']?.toString() ?? '',
+                  (o['price'] as num? ?? 0).toInt(),
+                  available: o['available'] != false,
+                ))
             .toList();
         map[id] = ModifierGroup(
           id: id,
@@ -618,6 +624,7 @@ class _HomePageState extends State<HomePage> {
       final items = <MenuItemData>[];
       for (final item in c.items) {
         final ov = _menuOverrides[item.id];
+        if (ov?['deleted'] == true) continue;
         final avail = ov != null ? (ov['available'] != false) : true;
         if (!includeHidden && !avail) continue;
         items.add(MenuItemData(
@@ -626,12 +633,13 @@ class _HomePageState extends State<HomePage> {
           name: ov?['name']?.toString() ?? item.name,
           price: (ov?['price'] as num?)?.toInt() ?? item.price,
           description: ov?['description']?.toString() ?? item.description,
+          image: ov?['image']?.toString() ?? '',
           modifierIds: (ov?['modifierIds'] as List?)?.cast<String>() ?? item.modifierIds,
           available: avail,
         ));
       }
       _menuOverrides.forEach((id, ov) {
-        if (ov['isCustom'] == true && (ov['categoryId'] ?? kBaseCategories.first.id) == c.id) {
+        if (ov['deleted'] != true && ov['isCustom'] == true && (ov['categoryId'] ?? kBaseCategories.first.id) == c.id) {
           final avail = ov['available'] != false;
           if (!includeHidden && !avail) return;
           if (!items.any((x) => x.id == id)) {
@@ -641,6 +649,7 @@ class _HomePageState extends State<HomePage> {
               name: ov['name']?.toString() ?? id,
               price: (ov['price'] as num? ?? 0).toInt(),
               description: ov['description']?.toString() ?? '',
+              image: ov['image']?.toString() ?? '',
               modifierIds: (ov['modifierIds'] as List?)?.cast<String>() ?? const [],
               available: avail,
               isCustom: true,
@@ -1353,12 +1362,15 @@ class _HomePageState extends State<HomePage> {
                   padding: const EdgeInsets.all(12),
                   child: Row(
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Container(
-                          color: Colors.white,
-                          padding: const EdgeInsets.all(4),
-                          child: Image.network(vietQrUrl(total, code), width: 105, height: 105),
+                      GestureDetector(
+                        onTap: () => _showQrStickerDialog(total, code),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            color: Colors.white,
+                            padding: const EdgeInsets.all(4),
+                            child: Image.network(vietQrUrl(total, code), width: 105, height: 105),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -1391,6 +1403,39 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showQrStickerDialog(int total, String code) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        titlePadding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+        contentPadding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        title: Row(
+          children: [
+            const Expanded(child: Text('Quét mã VietQR thanh toán', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+            IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset('assets/qr-meme-bg.png', height: 110, fit: BoxFit.contain),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.grey.shade300)),
+                child: Image.network(vietQrUrl(total, code), width: 220, height: 220),
+              ),
+              const SizedBox(height: 8),
+              const Text('HO KINH DOANH HUHI · MB 9917653391', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5)),
+              Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: Color(0xFF2563EB))),
             ],
           ),
         ),
@@ -1546,24 +1591,26 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 6),
           Expanded(
             child: GridView.builder(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, childAspectRatio: 2.5, crossAxisSpacing: 8, mainAxisSpacing: 8),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, childAspectRatio: 2.3, crossAxisSpacing: 6, mainAxisSpacing: 6),
               itemCount: items.length,
               itemBuilder: (_, i) {
                 final item = items[i];
+                final len = item.name.length;
+                final fz = len > 36 ? 9.0 : (len > 26 ? 9.8 : (len > 16 ? 10.6 : 11.5));
                 return InkWell(
                   onTap: () => _onTapPosItem(item),
                   child: Card(
                     margin: EdgeInsets.zero,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(item.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-                          const SizedBox(height: 2),
-                          Text(fmtVnd(item.price), style: const TextStyle(color: Color(0xFF2563EB), fontWeight: FontWeight.w800, fontSize: 11.5)),
-                        ],
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+                      child: Center(
+                        child: Text(
+                          item.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: fz, height: 1.15),
+                        ),
                       ),
                     ),
                   ),
@@ -1582,7 +1629,7 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   if (_posCart.isNotEmpty)
                     ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 110),
+                      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.30),
                       child: ListView.builder(
                         shrinkWrap: true,
                         itemCount: _posCart.length,
@@ -1650,8 +1697,6 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-    );
-      ],
     );
   }
 
@@ -1758,9 +1803,26 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _submitPosOrder(int total) async {
+    final finalItems = _posCart.where((c) => c.id != 'gift-promo').map((c) => c.toJson()).toList();
+    final subForGift = _posCart.where((c) => c.id != 'gift-promo').fold<int>(0, (s, c) => s + c.unitPrice * c.qty);
+    final giftEnabled = _shopGift['enabled'] == true;
+    final giftMin = (_shopGift['minAmount'] as num? ?? 100000).toInt();
+    final giftName = (_shopGift['giftName']?.toString() ?? '').trim();
+    if (giftEnabled && giftName.isNotEmpty && subForGift >= giftMin) {
+      finalItems.add({
+        'id': 'gift-promo',
+        'name': '🎁 $giftName',
+        'qty': 1,
+        'unitPrice': 0,
+        'modifiers': [],
+        'note': 'Quà tặng kèm',
+        'isGift': true,
+      });
+    }
+
     if (_editingOrder != null) {
       await FirebaseFirestore.instance.collection('orders').doc(_editingOrder!['id']).update({
-        'items': _posCart.map((c) => c.toJson()).toList(),
+        'items': finalItems,
         'shippingFee': _posShippingFee,
         'discount': _posDiscount,
         'totalAmount': total,
@@ -1785,7 +1847,7 @@ class _HomePageState extends State<HomePage> {
       'status': 'doing',
       'paymentMethod': 'cash',
       'paymentStatus': 'unpaid',
-      'items': _posCart.map((c) => c.toJson()).toList(),
+      'items': finalItems,
       'shippingFee': _posShippingFee,
       'discount': _posDiscount,
       'totalAmount': total,
@@ -1895,180 +1957,235 @@ class _HomePageState extends State<HomePage> {
   // ==========================================
   // TAB 3: THỰC ĐƠN (GrabMerchant Style)
   // ==========================================
+  Widget _buildDishThumb(String img, {double size = 44}) {
+    Widget child;
+    if (img.startsWith('data:image')) {
+      try {
+        final b64 = img.split(',').last;
+        child = Image.memory(base64Decode(b64), width: size, height: size, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Image.asset('assets/icon.png', width: size, height: size, fit: BoxFit.cover));
+      } catch (_) {
+        child = Image.asset('assets/icon.png', width: size, height: size, fit: BoxFit.cover);
+      }
+    } else if (img.startsWith('http')) {
+      child = Image.network(img, width: size, height: size, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Image.asset('assets/icon.png', width: size, height: size, fit: BoxFit.cover));
+    } else {
+      child = Image.asset('assets/icon.png', width: size, height: size, fit: BoxFit.cover);
+    }
+    return ClipRRect(borderRadius: BorderRadius.circular(10), child: child);
+  }
+
   Widget _buildMenuEditorTab(bool isDark) {
     final cats = _mergedCategories(includeHidden: true);
-    final modGroups = _mergedModifiers();
+    final modGroups = _mergedModifiers(includeUnavailable: true);
     final q = _menuFilter.trim().toLowerCase();
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 100),
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: ChoiceChip(
-                label: const Center(child: Text('Món')),
-                selected: _menuSubTab == 'items',
-                onSelected: (_) => setState(() => _menuSubTab = 'items'),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: ChoiceChip(
-                label: const Center(child: Text('Tuỳ chọn')),
-                selected: _menuSubTab == 'groups',
-                onSelected: (_) => setState(() => _menuSubTab = 'groups'),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: ChoiceChip(
-                label: const Center(child: Text('🎁 Quà')),
-                selected: _menuSubTab == 'gift',
-                onSelected: (_) => setState(() => _menuSubTab = 'gift'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        if (_menuSubTab == 'items') ...[
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 88),
+      child: Column(
+        children: [
           Row(
             children: [
               Expanded(
-                child: TextField(
-                  controller: _menuSearchCtrl,
-                  decoration: InputDecoration(
-                    hintText: 'Tìm món cần sửa...',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: _menuFilter.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.close, size: 18),
-                            onPressed: () => setState(() {
-                              _menuFilter = '';
-                              _menuSearchCtrl.clear();
-                            }),
-                          )
-                        : null,
-                    filled: true,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                    isDense: true,
-                  ),
-                  onChanged: (v) => setState(() => _menuFilter = v),
+                child: ChoiceChip(
+                  label: const Center(child: Text('Món')),
+                  selected: _menuSubTab == 'items',
+                  onSelected: (_) => setState(() => _menuSubTab = 'items'),
                 ),
               ),
-              const SizedBox(width: 8),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF00B14F)),
-                onPressed: () => _openDishEditDialog(null),
-                child: const Text('+ Thêm'),
+              const SizedBox(width: 6),
+              Expanded(
+                child: ChoiceChip(
+                  label: const Center(child: Text('Tuỳ chọn')),
+                  selected: _menuSubTab == 'groups',
+                  onSelected: (_) => setState(() => _menuSubTab = 'groups'),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: ChoiceChip(
+                  label: const Center(child: Text('🎁 Quà')),
+                  selected: _menuSubTab == 'gift',
+                  onSelected: (_) => setState(() => _menuSubTab = 'gift'),
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          for (final cat in cats) ...[
-            Builder(builder: (_) {
-              final catItems = cat.items.where((i) => q.isEmpty || i.name.toLowerCase().contains(q)).toList();
-              if (q.isNotEmpty && catItems.isEmpty) return const SizedBox.shrink();
-              final isOpen = q.isNotEmpty || _openCats.contains(cat.id);
-              return Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: Column(
-                  children: [
-                    ListTile(
-                      title: Text('${cat.name} (${catItems.length} món)', style: const TextStyle(fontWeight: FontWeight.bold)),
-                      trailing: Icon(isOpen ? Icons.expand_less : Icons.expand_more),
-                      onTap: () => setState(() {
-                        if (_openCats.contains(cat.id)) _openCats.remove(cat.id);
-                        else _openCats.add(cat.id);
-                      }),
+          const SizedBox(height: 8),
+          if (_menuSubTab == 'items') ...[
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _menuSearchCtrl,
+                    decoration: InputDecoration(
+                      hintText: 'Tìm món cần sửa...',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: _menuFilter.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.close, size: 18),
+                              onPressed: () => setState(() {
+                                _menuFilter = '';
+                                _menuSearchCtrl.clear();
+                              }),
+                            )
+                          : null,
+                      filled: true,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      isDense: true,
                     ),
-                    if (isOpen)
-                      for (final item in catItems)
-                        ListTile(
-                          title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                          subtitle: Text('${fmtVnd(item.price)} · ${item.modifierIds.length} nhóm topping', style: const TextStyle(fontSize: 12)),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Switch(
-                                value: item.available,
-                                onChanged: (val) => FirebaseFirestore.instance.collection('menu_items').doc(item.id).set({'available': val}, SetOptions(merge: true)),
+                    onChanged: (v) => setState(() => _menuFilter = v),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF00B14F)),
+                  onPressed: () => _openDishEditDialog(null),
+                  child: const Text('+ Thêm'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 12),
+                children: [
+                  for (final cat in cats)
+                    Builder(builder: (_) {
+                      final catItems = cat.items.where((i) => q.isEmpty || i.name.toLowerCase().contains(q)).toList();
+                      if (q.isNotEmpty && catItems.isEmpty) return const SizedBox.shrink();
+                      final isOpen = q.isNotEmpty || _openCats.contains(cat.id);
+                      return Card(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        child: Column(
+                          children: [
+                            ListTile(
+                              title: Text('${cat.name} (${catItems.length} món)', style: const TextStyle(fontWeight: FontWeight.bold)),
+                              trailing: Icon(isOpen ? Icons.expand_less : Icons.expand_more),
+                              onTap: () => setState(() {
+                                if (_openCats.contains(cat.id)) _openCats.remove(cat.id);
+                                else _openCats.add(cat.id);
+                              }),
+                            ),
+                            if (isOpen)
+                              for (final item in catItems)
+                                ListTile(
+                                  leading: _buildDishThumb(item.image, size: 44),
+                                  title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+                                  subtitle: Text('${fmtVnd(item.price)} · ${item.modifierIds.length} nhóm topping', style: const TextStyle(fontSize: 12)),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Switch(
+                                        value: item.available,
+                                        onChanged: (val) => FirebaseFirestore.instance.collection('menu_items').doc(item.id).set({'available': val}, SetOptions(merge: true)),
+                                      ),
+                                      TextButton(onPressed: () => _openDishEditDialog(item, defaultCatId: cat.id), child: const Text('Sửa')),
+                                    ],
+                                  ),
+                                ),
+                          ],
+                        ),
+                      );
+                    }),
+                ],
+              ),
+            ),
+          ] else if (_menuSubTab == 'groups') ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Expanded(child: Text('Chạm để xem hoặc bấm Sửa nhóm', style: TextStyle(fontSize: 12.5, color: Colors.grey))),
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF00B14F)),
+                  onPressed: () => _openModGroupEditDialog(null),
+                  child: const Text('+ Thêm nhóm'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(bottom: 12),
+                children: [
+                  for (final entry in modGroups.entries)
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: Column(
+                        children: [
+                          ListTile(
+                            title: Text(entry.value.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            subtitle: Text('${entry.value.options.length} lựa chọn'),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                TextButton(onPressed: () => _openModGroupEditDialog(entry.key, existing: entry.value), child: const Text('Sửa')),
+                                Icon(_openModGroups.contains(entry.key) ? Icons.expand_less : Icons.expand_more),
+                              ],
+                            ),
+                            onTap: () => setState(() {
+                              if (_openModGroups.contains(entry.key)) _openModGroups.remove(entry.key);
+                              else _openModGroups.add(entry.key);
+                            }),
+                          ),
+                          if (_openModGroups.contains(entry.key))
+                            for (final opt in entry.value.options)
+                              ListTile(
+                                dense: true,
+                                title: Text(opt.name, style: TextStyle(decoration: opt.available ? null : TextDecoration.lineThrough, color: opt.available ? null : Colors.grey)),
+                                trailing: Text(opt.price > 0 ? '+${fmtVnd(opt.price)}' : '0 đ', style: const TextStyle(fontWeight: FontWeight.bold)),
                               ),
-                              TextButton(onPressed: () => _openDishEditDialog(item, defaultCatId: cat.id), child: const Text('Sửa')),
-                            ],
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ] else if (_menuSubTab == 'gift') ...[
+            Expanded(
+              child: SingleChildScrollView(
+                child: Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('🎁 Setup tặng quà theo hóa đơn', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Bật chương trình tặng quà'),
+                          value: _shopGift['enabled'] == true,
+                          onChanged: (v) {
+                            setState(() => _shopGift['enabled'] = v);
+                            FirebaseFirestore.instance.collection('menu_config').doc('gift').set({'enabled': v}, SetOptions(merge: true));
+                          },
+                        ),
+                        TextField(controller: _giftMinCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Đơn từ (VNĐ)', border: OutlineInputBorder(), isDense: true)),
+                        const SizedBox(height: 10),
+                        TextField(controller: _giftNameCtrl, decoration: const InputDecoration(labelText: 'Quà tặng kèm', border: OutlineInputBorder(), isDense: true)),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            onPressed: () {
+                              FirebaseFirestore.instance.collection('menu_config').doc('gift').set({
+                                'enabled': _shopGift['enabled'] == true,
+                                'minAmount': int.tryParse(_giftMinCtrl.text.trim()) ?? 100000,
+                                'giftName': _giftNameCtrl.text.trim().isEmpty ? '1 móc khóa HUHI' : _giftNameCtrl.text.trim(),
+                              }, SetOptions(merge: true));
+                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu setup quà tặng!')));
+                            },
+                            child: const Text('Lưu setup quà'),
                           ),
                         ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        ] else if (_menuSubTab == 'groups') ...[
-          for (final entry in modGroups.entries)
-            Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: Column(
-                children: [
-                  ListTile(
-                    title: Text(entry.value.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text('${entry.value.options.length} lựa chọn'),
-                    trailing: Icon(_openModGroups.contains(entry.key) ? Icons.expand_less : Icons.expand_more),
-                    onTap: () => setState(() {
-                      if (_openModGroups.contains(entry.key)) _openModGroups.remove(entry.key);
-                      else _openModGroups.add(entry.key);
-                    }),
-                  ),
-                  if (_openModGroups.contains(entry.key))
-                    for (final opt in entry.value.options)
-                      ListTile(
-                        dense: true,
-                        title: Text(opt.name),
-                        trailing: Text(opt.price > 0 ? '+${fmtVnd(opt.price)}' : '0 đ', style: const TextStyle(fontWeight: FontWeight.bold)),
-                      ),
-                ],
-              ),
-            ),
-        ] else if (_menuSubTab == 'groups') ...[
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('🎁 Setup tặng quà theo hóa đơn', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Bật chương trình tặng quà'),
-                    value: _shopGift['enabled'] == true,
-                    onChanged: (v) {
-                      setState(() => _shopGift['enabled'] = v);
-                      FirebaseFirestore.instance.collection('menu_config').doc('gift').set({'enabled': v}, SetOptions(merge: true));
-                    },
-                  ),
-                  TextField(controller: _giftMinCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Đơn từ (VNĐ)', border: OutlineInputBorder(), isDense: true)),
-                  const SizedBox(height: 10),
-                  TextField(controller: _giftNameCtrl, decoration: const InputDecoration(labelText: 'Quà tặng kèm', border: OutlineInputBorder(), isDense: true)),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: () {
-                        FirebaseFirestore.instance.collection('menu_config').doc('gift').set({
-                          'enabled': _shopGift['enabled'] == true,
-                          'minAmount': int.tryParse(_giftMinCtrl.text.trim()) ?? 100000,
-                          'giftName': _giftNameCtrl.text.trim().isEmpty ? '1 móc khóa HUHI' : _giftNameCtrl.text.trim(),
-                        }, SetOptions(merge: true));
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu setup quà tặng!')));
-                      },
-                      child: const Text('Lưu setup quà'),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
-          ),
+          ],
         ],
-      ],
+      ),
     );
   }
 
@@ -2076,6 +2193,8 @@ class _HomePageState extends State<HomePage> {
     final nameCtrl = TextEditingController(text: item?.name ?? '');
     final priceCtrl = TextEditingController(text: item != null ? '${item.price}' : '');
     final descCtrl = TextEditingController(text: item?.description ?? '');
+    String imgData = item?.image ?? '';
+    final imgUrlCtrl = TextEditingController(text: imgData.startsWith('data:') ? '' : imgData);
     String catId = defaultCatId ?? kBaseCategories.first.id;
     final mods = Set<String>.from(item?.modifierIds ?? []);
     final allGroups = _mergedModifiers();
@@ -2089,6 +2208,40 @@ class _HomePageState extends State<HomePage> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                Row(
+                  children: [
+                    _buildDishThumb(imgData, size: 64),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: () async {
+                                final picked = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 640, maxHeight: 640, imageQuality: 75);
+                                if (picked == null) return;
+                                final bytes = await picked.readAsBytes();
+                                setD(() {
+                                  imgData = 'data:image/jpeg;base64,${base64Encode(bytes)}';
+                                  imgUrlCtrl.clear();
+                                });
+                              },
+                              icon: const Icon(Icons.photo_library_outlined, size: 17),
+                              label: const Text('Chọn ảnh', style: TextStyle(fontSize: 12.5)),
+                            ),
+                          ),
+                          TextField(
+                            controller: imgUrlCtrl,
+                            decoration: const InputDecoration(labelText: 'Hoặc link ảnh...', isDense: true),
+                            onChanged: (v) => setD(() => imgData = v.trim()),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: catId,
                   items: [for (final c in kBaseCategories) DropdownMenuItem(value: c.id, child: Text(c.name))],
@@ -2109,6 +2262,31 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           actions: [
+            if (item != null)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: const Color(0xFFDC2626)),
+                onPressed: () async {
+                  final ok = await showDialog<bool>(
+                    context: ctx,
+                    builder: (c2) => AlertDialog(
+                      title: const Text('Xóa món?'),
+                      content: Text('Xóa "${item.name}" khỏi thực đơn?'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(c2, false), child: const Text('Hủy')),
+                        FilledButton(style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)), onPressed: () => Navigator.pop(c2, true), child: const Text('Xóa')),
+                      ],
+                    ),
+                  );
+                  if (ok != true) return;
+                  if (item.isCustom) {
+                    await FirebaseFirestore.instance.collection('menu_items').doc(item.id).delete();
+                  } else {
+                    await FirebaseFirestore.instance.collection('menu_items').doc(item.id).set({'deleted': true, 'available': false}, SetOptions(merge: true));
+                  }
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: const Text('Xóa món'),
+              ),
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
             FilledButton(
               onPressed: () async {
@@ -2122,6 +2300,7 @@ class _HomePageState extends State<HomePage> {
                   'price': p,
                   'categoryId': catId,
                   'description': descCtrl.text.trim(),
+                  if (imgData.isNotEmpty) 'image': imgData,
                   'modifierIds': mods.toList(),
                   'available': item?.available ?? true,
                   if (item == null || item.isCustom) 'isCustom': true,
@@ -2136,12 +2315,186 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _openModGroupEditDialog(String? gid, {ModifierGroup? existing}) async {
+    final isNew = gid == null;
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    bool req = existing?.required ?? false;
+    final maxCtrl = TextEditingController(text: '${existing?.maxSelect ?? 10}');
+    final opts = (existing?.options ?? [])
+        .map((o) => <String, dynamic>{'name': o.name, 'price': o.price, 'available': o.available})
+        .toList();
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(isNew ? 'Thêm nhóm tuỳ chọn' : 'Sửa nhóm: ${existing?.name ?? gid}'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Tên nhóm (VD: Topping, Sốt chấm...)')),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: const Text('Bắt buộc', style: TextStyle(fontSize: 13)),
+                          value: req,
+                          onChanged: (v) => setD(() => req = v),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 78,
+                        child: TextField(controller: maxCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Tối đa', isDense: true)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Các lựa chọn:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      TextButton.icon(
+                        onPressed: () => setD(() => opts.add({'name': '', 'price': 0, 'available': true})),
+                        icon: const Icon(Icons.add, size: 16),
+                        label: const Text('Thêm'),
+                      ),
+                    ],
+                  ),
+                  for (int i = 0; i < opts.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: TextFormField(
+                              initialValue: opts[i]['name']?.toString() ?? '',
+                              decoration: const InputDecoration(hintText: 'Tên', isDense: true, border: OutlineInputBorder()),
+                              onChanged: (v) => opts[i]['name'] = v,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            flex: 2,
+                            child: TextFormField(
+                              initialValue: '${opts[i]['price'] ?? 0}',
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(hintText: 'Giá', isDense: true, border: OutlineInputBorder()),
+                              onChanged: (v) => opts[i]['price'] = int.tryParse(v.trim()) ?? 0,
+                            ),
+                          ),
+                          Switch(
+                            value: opts[i]['available'] != false,
+                            onChanged: (v) => setD(() => opts[i]['available'] = v),
+                          ),
+                          IconButton(
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            icon: const Icon(Icons.close, size: 18, color: Colors.red),
+                            onPressed: () => setD(() => opts.removeAt(i)),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            if (!isNew)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: const Color(0xFFDC2626)),
+                onPressed: () async {
+                  await FirebaseFirestore.instance.collection('menu_modifiers').doc(gid).set({'deleted': true}, SetOptions(merge: true));
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: const Text('Xóa nhóm'),
+              ),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+            FilledButton(
+              onPressed: () async {
+                final n = nameCtrl.text.trim();
+                if (n.isEmpty) return;
+                final id = gid ?? 'grp-${DateTime.now().millisecondsSinceEpoch}';
+                final cleanOpts = opts
+                    .where((o) => (o['name']?.toString().trim() ?? '').isNotEmpty)
+                    .map((o) => {'name': o['name'].toString().trim(), 'price': (o['price'] as num? ?? 0).toInt(), 'available': o['available'] != false})
+                    .toList();
+                await FirebaseFirestore.instance.collection('menu_modifiers').doc(id).set({
+                  'id': id,
+                  'name': n,
+                  'required': req,
+                  'minSelect': req ? 1 : 0,
+                  'maxSelect': max(1, int.tryParse(maxCtrl.text.trim()) ?? 1),
+                  'allowQuantity': existing?.allowQuantity ?? false,
+                  'options': cleanOpts,
+                  'deleted': false,
+                }, SetOptions(merge: true));
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Lưu'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickShopTime(String key, String currentVal) async {
+    final parts = currentVal.split(':');
+    final initH = int.tryParse(parts.isNotEmpty ? parts[0] : '17') ?? 17;
+    final initM = int.tryParse(parts.length > 1 ? parts[1] : '0') ?? 0;
+    DateTime picked = DateTime(2026, 1, 1, initH.clamp(0, 23), initM.clamp(0, 59));
+
+    await showCupertinoModalPopup(
+      context: context,
+      builder: (ctx) => Container(
+        height: 260,
+        color: Theme.of(ctx).cardColor,
+        child: Column(
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+                Text(key == 'openTime' ? 'Giờ mở cửa' : 'Giờ đóng cửa', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                TextButton(
+                  onPressed: () {
+                    final formatted = '${picked.hour.toString().padLeft(2, '0')}:${picked.minute.toString().padLeft(2, '0')}';
+                    setState(() => _shopHours[key] = formatted);
+                    Navigator.pop(ctx);
+                  },
+                  child: const Text('Chọn', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
+            Expanded(
+              child: CupertinoDatePicker(
+                mode: CupertinoDatePickerMode.time,
+                use24hFormat: true,
+                initialDateTime: picked,
+                onDateTimeChanged: (dt) => picked = dt,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // ==========================================
   // TAB 4: NHIỀU HƠN (Knote More)
   // ==========================================
   Widget _buildMoreTab(bool isDark) {
-    final openCtrl = TextEditingController(text: _shopHours['openTime']?.toString() ?? '17:00');
-    final closeCtrl = TextEditingController(text: _shopHours['closeTime']?.toString() ?? '22:00');
+    final openTimeStr = _shopHours['openTime']?.toString() ?? '17:00';
+    final closeTimeStr = _shopHours['closeTime']?.toString() ?? '22:00';
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 100),
       children: [
@@ -2208,15 +2561,31 @@ class _HomePageState extends State<HomePage> {
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        Expanded(child: TextField(controller: openCtrl, decoration: const InputDecoration(labelText: 'Mở cửa', isDense: true, border: OutlineInputBorder()))),
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => _pickShopTime('openTime', openTimeStr),
+                            child: InputDecorator(
+                              decoration: const InputDecoration(labelText: 'Mở cửa', isDense: true, border: OutlineInputBorder()),
+                              child: Text(openTimeStr, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                            ),
+                          ),
+                        ),
                         const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('→')),
-                        Expanded(child: TextField(controller: closeCtrl, decoration: const InputDecoration(labelText: 'Đóng cửa', isDense: true, border: OutlineInputBorder()))),
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => _pickShopTime('closeTime', closeTimeStr),
+                            child: InputDecorator(
+                              decoration: const InputDecoration(labelText: 'Đóng cửa', isDense: true, border: OutlineInputBorder()),
+                              child: Text(closeTimeStr, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                            ),
+                          ),
+                        ),
                         const SizedBox(width: 8),
                         FilledButton(
                           onPressed: () {
                             FirebaseFirestore.instance.collection('menu_config').doc('hours').set({
-                              'openTime': openCtrl.text.trim(),
-                              'closeTime': closeCtrl.text.trim(),
+                              'openTime': openTimeStr,
+                              'closeTime': closeTimeStr,
                               'enabled': _shopHours['enabled'] == true,
                             }, SetOptions(merge: true));
                             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu giờ mở cửa!')));

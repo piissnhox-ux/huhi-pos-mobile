@@ -1,7 +1,8 @@
 class ModifierOption {
   final String name;
   final int price;
-  const ModifierOption(this.name, this.price);
+  final bool available;
+  const ModifierOption(this.name, this.price, {this.available = true});
 }
 
 class ModifierGroup {
@@ -27,6 +28,7 @@ class MenuItemData {
   final String name;
   final int price;
   final String description;
+  final String image;
   final List<String> modifierIds;
   final bool available;
   final bool isCustom;
@@ -37,17 +39,19 @@ class MenuItemData {
     required this.name,
     required this.price,
     this.description = '',
+    this.image = '',
     this.modifierIds = const [],
     this.available = true,
     this.isCustom = false,
   });
 
-  MenuItemData copyWith({int? price, bool? available, String? name}) => MenuItemData(
+  MenuItemData copyWith({int? price, bool? available, String? name, String? image}) => MenuItemData(
         id: id,
         categoryId: categoryId,
         name: name ?? this.name,
         price: price ?? this.price,
         description: description,
+        image: image ?? this.image,
         modifierIds: modifierIds,
         available: available ?? this.available,
         isCustom: isCustom,

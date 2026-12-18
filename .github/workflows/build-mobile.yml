@@ -173,6 +173,8 @@ jobs:
               with ip.open("rb") as f:
                   pl = plistlib.load(f)
               pl["CFBundleDisplayName"] = "HUHI Bếp"
+              pl["NSPhotoLibraryUsageDescription"] = "Chọn ảnh món ăn từ thư viện để cập nhật thực đơn HUHI."
+              pl["NSCameraUsageDescription"] = "Chụp ảnh món ăn để cập nhật thực đơn HUHI."
               pl["UIBackgroundModes"] = list(dict.fromkeys(pl.get("UIBackgroundModes", []) + ["audio"]))
               url_types = pl.get("CFBundleURLTypes", [])
               rev_id = "com.googleusercontent.apps.1062932761853-aeitdlqkhvdgnbgisg1f1oimhi67r56c"
