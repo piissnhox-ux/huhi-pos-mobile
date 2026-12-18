@@ -472,6 +472,7 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription? _subHours;
   StreamSubscription? _subGift;
   StreamSubscription? _subStaff;
+  Timer? _syncTimer;
   List<Map<String, dynamic>> _staffAccounts = [];
   bool get _isAdmin => !widget.user.isAnonymous && kStaffEmails.contains(widget.user.email);
 
@@ -566,77 +567,97 @@ class _HomePageState extends State<HomePage> {
     return map;
   }
 
+  void _handleOrdersDocs(List<QueryDocumentSnapshot<Map<String, dynamic>>> docs) {
+    final list = <Map<String, dynamic>>[];
+    bool ringNew = false;
+    bool ringCancel = false;
+    bool ringEdit = false;
+    int paidAmount = 0;
+    String? newTitle;
+    String? newBody;
+
+    for (final d in docs) {
+      final data = {'id': d.id, ...d.data()};
+      list.add(data);
+      final status = data['status']?.toString() ?? '';
+      final sig = jsonEncode({
+        'items': data['items'] ?? [],
+        'totalAmount': data['totalAmount'] ?? 0,
+        'shippingFee': data['shippingFee'] ?? 0,
+        'discount': data['discount'] ?? 0,
+        'note': data['note'] ?? '',
+      });
+
+      if (!_firstOrders && !_seenOrders.contains(d.id) && (status == 'new' || status == 'doing')) {
+        ringNew = true;
+        newTitle = 'Đơn mới #${data['orderCode']} · ${fmtVnd(data['totalAmount'] ?? 0)}';
+        final items = (data['items'] as List? ?? []).map((i) => '${i['qty']}× ${i['name']}').join(', ');
+        newBody = '${data['customerName'] ?? 'Khách'} · $items';
+      } else if (!_firstOrders && _seenOrders.contains(d.id)) {
+        final prevStatus = _orderStatuses[d.id];
+        final prevSig = _orderSignatures[d.id];
+        if (prevStatus != 'cancelled' && status == 'cancelled') {
+          ringCancel = true;
+        } else if (status != 'cancelled' && prevSig != null && prevSig != sig) {
+          ringEdit = true;
+        }
+      }
+      if (!_firstOrders && data['paymentStatus'] == 'paid' && !_paidOrders.contains(d.id) && data['source'] == 'qr') {
+        paidAmount = (data['totalAmount'] as num? ?? 0).toInt();
+      }
+      if (data['paymentStatus'] == 'paid') _paidOrders.add(d.id);
+      _seenOrders.add(d.id);
+      _orderStatuses[d.id] = status;
+      _orderSignatures[d.id] = sig;
+    }
+    _firstOrders = false;
+    list.sort((a, b) {
+      final ta = (a['createdAt'] as Timestamp?)?.seconds ?? 0;
+      final tb = (b['createdAt'] as Timestamp?)?.seconds ?? 0;
+      return tb.compareTo(ta);
+    });
+    if (mounted) {
+      setState(() {
+        _orders = list;
+        if (_kdsPeriod == 'today') _rangeOrders = list;
+      });
+    }
+    if (ringNew) {
+      _playAsset('co-don.wav');
+      if (newTitle != null) _showLocalNotif(newTitle, newBody ?? '');
+    } else if (ringCancel) {
+      _playAsset('huy-don.wav');
+    } else if (ringEdit) {
+      _playAsset('doi-mon.wav');
+    } else if (paidAmount > 0) {
+      _playMoneyReceived(paidAmount);
+    }
+  }
+
   void _listenFirestore() {
     final day = vnDayKey();
     _subOrders = FirebaseFirestore.instance
         .collection('orders')
         .where('dayKey', isEqualTo: day)
         .snapshots()
-        .listen((snap) {
-      final list = <Map<String, dynamic>>[];
-      bool ringNew = false;
-      bool ringCancel = false;
-      bool ringEdit = false;
-      int paidAmount = 0;
-      String? newTitle;
-      String? newBody;
-
-      for (final d in snap.docs) {
-        final data = {'id': d.id, ...d.data()};
-        list.add(data);
-        final status = data['status']?.toString() ?? '';
-        final sig = jsonEncode({
-          'items': data['items'] ?? [],
-          'totalAmount': data['totalAmount'] ?? 0,
-          'shippingFee': data['shippingFee'] ?? 0,
-          'discount': data['discount'] ?? 0,
-          'note': data['note'] ?? '',
-        });
-
-        if (!_firstOrders && !_seenOrders.contains(d.id) && (status == 'new' || status == 'doing')) {
-          ringNew = true;
-          newTitle = 'Đơn mới #${data['orderCode']} · ${fmtVnd(data['totalAmount'] ?? 0)}';
-          final items = (data['items'] as List? ?? []).map((i) => '${i['qty']}× ${i['name']}').join(', ');
-          newBody = '${data['customerName'] ?? 'Khách'} · $items';
-        } else if (!_firstOrders && _seenOrders.contains(d.id)) {
-          final prevStatus = _orderStatuses[d.id];
-          final prevSig = _orderSignatures[d.id];
-          if (prevStatus != 'cancelled' && status == 'cancelled') {
-            ringCancel = true;
-          } else if (status != 'cancelled' && prevSig != null && prevSig != sig) {
-            ringEdit = true;
-          }
+        .listen(
+      (snap) => _handleOrdersDocs(snap.docs),
+      onError: (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi đồng bộ đơn: $e')));
         }
-        if (!_firstOrders && data['paymentStatus'] == 'paid' && !_paidOrders.contains(d.id) && data['source'] == 'qr') {
-          paidAmount = (data['totalAmount'] as num? ?? 0).toInt();
-        }
-        if (data['paymentStatus'] == 'paid') _paidOrders.add(d.id);
-        _seenOrders.add(d.id);
-        _orderStatuses[d.id] = status;
-        _orderSignatures[d.id] = sig;
-      }
-      _firstOrders = false;
-      list.sort((a, b) {
-        final ta = (a['createdAt'] as Timestamp?)?.seconds ?? 0;
-        final tb = (b['createdAt'] as Timestamp?)?.seconds ?? 0;
-        return tb.compareTo(ta);
-      });
-      if (mounted) {
-        setState(() {
-          _orders = list;
-          if (_kdsPeriod == 'today') _rangeOrders = list;
-        });
-      }
-      if (ringNew) {
-        _playAsset('co-don.wav');
-        if (newTitle != null) _showLocalNotif(newTitle, newBody ?? '');
-      } else if (ringCancel) {
-        _playAsset('huy-don.wav');
-      } else if (ringEdit) {
-        _playAsset('doi-mon.wav');
-      } else if (paidAmount > 0) {
-        _playMoneyReceived(paidAmount);
-      }
+      },
+    );
+
+    _syncTimer?.cancel();
+    _syncTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      try {
+        final snap = await FirebaseFirestore.instance
+            .collection('orders')
+            .where('dayKey', isEqualTo: vnDayKey())
+            .get(const GetOptions(source: Source.server));
+        _handleOrdersDocs(snap.docs);
+      } catch (_) {}
     });
 
     _subBank = FirebaseFirestore.instance
@@ -797,6 +818,7 @@ class _HomePageState extends State<HomePage> {
     _subHours?.cancel();
     _subGift?.cancel();
     _subStaff?.cancel();
+    _syncTimer?.cancel();
     _player.dispose();
     _tts.stop();
     _posCustCtrl.dispose();
@@ -2256,18 +2278,46 @@ class _HomePageState extends State<HomePage> {
       });
     }
 
-    if (_editingOrder != null) {
-      await FirebaseFirestore.instance.collection('orders').doc(_editingOrder!['id']).update({
+    try {
+      if (_editingOrder != null) {
+        await FirebaseFirestore.instance.collection('orders').doc(_editingOrder!['id']).update({
+          'items': finalItems,
+          'shippingFee': _posShippingFee,
+          'discount': _posDiscount,
+          'totalAmount': total,
+          'customerName': _posCustCtrl.text.trim().isEmpty ? (_editingOrder!['customerName'] ?? 'Khách lẻ') : _posCustCtrl.text.trim(),
+          'paymentMethod': _posPayMethod,
+          'note': _posOrderNote.trim(),
+        });
+        setState(() {
+          _editingOrder = null;
+          _posCart.clear();
+          _posCustCtrl.clear();
+          _posShippingFee = 0;
+          _posDiscount = 0;
+          _posOrderNote = '';
+          _tabIndex = 1;
+        });
+        return;
+      }
+
+      final code = makeOrderCode();
+      await FirebaseFirestore.instance.collection('orders').add({
+        'orderCode': code,
+        'source': 'pos',
+        'status': 'doing',
+        'paymentMethod': 'cash',
+        'paymentStatus': 'unpaid',
         'items': finalItems,
         'shippingFee': _posShippingFee,
         'discount': _posDiscount,
         'totalAmount': total,
-        'customerName': _posCustCtrl.text.trim().isEmpty ? (_editingOrder!['customerName'] ?? 'Khách lẻ') : _posCustCtrl.text.trim(),
-        'paymentMethod': _posPayMethod,
+        'customerName': _posCustCtrl.text.trim().isEmpty ? 'Khách tại quầy' : _posCustCtrl.text.trim(),
         'note': _posOrderNote.trim(),
+        'dayKey': vnDayKey(),
+        'createdAt': FieldValue.serverTimestamp(),
       });
       setState(() {
-        _editingOrder = null;
         _posCart.clear();
         _posCustCtrl.clear();
         _posShippingFee = 0;
@@ -2275,33 +2325,11 @@ class _HomePageState extends State<HomePage> {
         _posOrderNote = '';
         _tabIndex = 1;
       });
-      return;
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi tạo/lưu đơn: $e'), backgroundColor: Colors.red));
+      }
     }
-
-    final code = makeOrderCode();
-    await FirebaseFirestore.instance.collection('orders').add({
-      'orderCode': code,
-      'source': 'pos',
-      'status': 'doing',
-      'paymentMethod': 'cash',
-      'paymentStatus': 'unpaid',
-      'items': finalItems,
-      'shippingFee': _posShippingFee,
-      'discount': _posDiscount,
-      'totalAmount': total,
-      'customerName': _posCustCtrl.text.trim().isEmpty ? 'Khách tại quầy' : _posCustCtrl.text.trim(),
-      'note': _posOrderNote.trim(),
-      'dayKey': vnDayKey(),
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-    setState(() {
-      _posCart.clear();
-      _posCustCtrl.clear();
-      _posShippingFee = 0;
-      _posDiscount = 0;
-      _posOrderNote = '';
-      _tabIndex = 1;
-    });
   }
 
   // ==========================================
