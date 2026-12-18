@@ -749,18 +749,18 @@ class _HomePageState extends State<HomePage> {
       (Icons.menu, 'Nhiều hơn', 4),
     ];
     return SafeArea(
-      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      minimum: const EdgeInsets.fromLTRB(14, 0, 14, 4),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(999),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(999),
               color: isDark ? Colors.black.withOpacity(0.55) : Colors.white.withOpacity(0.45),
               border: Border.all(color: isDark ? Colors.white.withOpacity(0.18) : Colors.white.withOpacity(0.8)),
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 24, offset: const Offset(0, 8))],
+              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 20, offset: const Offset(0, 6))],
             ),
             child: Row(
               children: items.map((it) {
@@ -770,16 +770,16 @@ class _HomePageState extends State<HomePage> {
                   return GestureDetector(
                     onTap: () => setState(() => _tabIndex = 2),
                     child: Container(
-                      width: 46,
-                      height: 46,
+                      width: 38,
+                      height: 38,
                       margin: const EdgeInsets.symmetric(horizontal: 4),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: const LinearGradient(colors: [Color(0xFF3B82F6), Color(0xFF1D4ED8)]),
                         border: Border.all(color: Colors.white.withOpacity(0.75), width: 1.5),
-                        boxShadow: [BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.4), blurRadius: 12)],
+                        boxShadow: [BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.35), blurRadius: 10)],
                       ),
-                      child: const Icon(Icons.add, color: Colors.white, size: 26),
+                      child: const Icon(Icons.add, color: Colors.white, size: 22),
                     ),
                   );
                 }
@@ -787,7 +787,7 @@ class _HomePageState extends State<HomePage> {
                   child: GestureDetector(
                     onTap: () => setState(() => _tabIndex = idx),
                     child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      padding: const EdgeInsets.symmetric(vertical: 4),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(999),
                         color: active ? (isDark ? Colors.white.withOpacity(0.16) : Colors.white.withOpacity(0.72)) : Colors.transparent,
@@ -795,8 +795,8 @@ class _HomePageState extends State<HomePage> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(icon, size: 20, color: active ? const Color(0xFF2563EB) : (isDark ? Colors.white70 : Colors.black87)),
-                          Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: active ? const Color(0xFF2563EB) : (isDark ? Colors.white70 : Colors.black87))),
+                          Icon(icon, size: 18, color: active ? const Color(0xFF2563EB) : (isDark ? Colors.white70 : Colors.black87)),
+                          Text(label, style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: active ? const Color(0xFF2563EB) : (isDark ? Colors.white70 : Colors.black87))),
                         ],
                       ),
                     ),
