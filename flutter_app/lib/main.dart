@@ -1844,34 +1844,58 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 6),
           Expanded(
-            child: GridView.builder(
-              padding: EdgeInsets.zero,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, childAspectRatio: 1.95, crossAxisSpacing: 7, mainAxisSpacing: 7),
-              itemCount: items.length,
-              itemBuilder: (_, i) {
-                final item = items[i];
-                final len = item.name.length;
-                final fz = len > 36 ? 10.5 : (len > 26 ? 11.5 : (len > 16 ? 12.2 : 13.0));
-                return Card(
-                  margin: EdgeInsets.zero,
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => _onTapPosItem(item),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-                      child: Center(
-                        child: Text(
-                          item.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: fz, height: 1.15),
-                        ),
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              removeBottom: true,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    for (int r = 0; r < items.length; r += 3) ...[
+                      if (r > 0) const SizedBox(height: 7),
+                      Row(
+                        children: [
+                          for (int c = 0; c < 3; c++) ...[
+                            if (c > 0) const SizedBox(width: 7),
+                            Expanded(
+                              child: (r + c < items.length)
+                                  ? Builder(builder: (_) {
+                                      final item = items[r + c];
+                                      final len = item.name.length;
+                                      final fz = len > 36 ? 10.5 : (len > 26 ? 11.5 : (len > 16 ? 12.2 : 13.0));
+                                      return SizedBox(
+                                        height: 56,
+                                        child: Card(
+                                          margin: EdgeInsets.zero,
+                                          clipBehavior: Clip.antiAlias,
+                                          child: InkWell(
+                                            onTap: () => _onTapPosItem(item),
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+                                              child: Center(
+                                                child: Text(
+                                                  item.name,
+                                                  maxLines: 2,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  textAlign: TextAlign.center,
+                                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: fz, height: 1.15),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    })
+                                  : const SizedBox(height: 56),
+                            ),
+                          ],
+                        ],
                       ),
-                    ),
-                  ),
-                );
-              },
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 6),
