@@ -11,6 +11,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatf
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -197,9 +198,27 @@ class _LoginPageState extends State<LoginPage> {
       _err = null;
     });
     try {
-      final provider = GoogleAuthProvider();
-      provider.setCustomParameters({'prompt': 'select_account'});
-      await FirebaseAuth.instance.signInWithProvider(provider);
+      if (defaultTargetPlatform == TargetPlatform.android) {
+        final gs = GoogleSignIn(
+          serverClientId: '1062932761853-3k9vpqdlhs4ginvdafq6k92hc1ebgm28.apps.googleusercontent.com',
+        );
+        await gs.signOut().catchError((_) => null);
+        final account = await gs.signIn();
+        if (account == null) {
+          if (mounted) setState(() => _busy = false);
+          return;
+        }
+        final gAuth = await account.authentication;
+        final cred = GoogleAuthProvider.credential(
+          accessToken: gAuth.accessToken,
+          idToken: gAuth.idToken,
+        );
+        await FirebaseAuth.instance.signInWithCredential(cred);
+      } else {
+        final provider = GoogleAuthProvider();
+        provider.setCustomParameters({'prompt': 'select_account'});
+        await FirebaseAuth.instance.signInWithProvider(provider);
+      }
     } catch (e) {
       setState(() => _err = 'Đăng nhập thất bại: $e');
     } finally {
