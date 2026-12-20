@@ -478,6 +478,7 @@ class _HomePageState extends State<HomePage> {
 
   // POS / Edit order state
   Map<String, dynamic>? _editingOrder;
+  int _posDateOffset = 0; // 0 = Hôm nay, -1 = Hôm qua, -2 = Hôm kia
   String _posCatId = '__best__';
   String _posSearch = '';
   final TextEditingController _posSearchCtrl = TextEditingController();
@@ -1575,6 +1576,14 @@ class _HomePageState extends State<HomePage> {
                     onPressed: () {
                       setState(() {
                         _editingOrder = o;
+                        final dk = o['dayKey']?.toString() ?? vnDayKey(0);
+                        if (dk == vnDayKey(-1)) {
+                          _posDateOffset = -1;
+                        } else if (dk == vnDayKey(-2)) {
+                          _posDateOffset = -2;
+                        } else {
+                          _posDateOffset = 0;
+                        }
                         _posCart.clear();
                         for (final it in (o['items'] as List? ?? [])) {
                           _posCart.add(CartLine(
@@ -1913,6 +1922,7 @@ class _HomePageState extends State<HomePage> {
                 trailing: TextButton(
                   onPressed: () => setState(() {
                     _editingOrder = null;
+                    _posDateOffset = 0;
                     _posCart.clear();
                     _posCustCtrl.clear();
                     _posShippingFee = 0;
@@ -1924,6 +1934,63 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Chọn món nhanh', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                PopupMenuButton<int>(
+                  initialValue: _posDateOffset,
+                  onSelected: (v) => setState(() => _posDateOffset = v),
+                  itemBuilder: (_) {
+                    String shortDay(int off) {
+                      final p = vnDayKey(off).split('-');
+                      return '${p[2]}/${p[1]}';
+                    }
+                    return [
+                      PopupMenuItem(value: 0, child: Text('Hôm nay (${shortDay(0)})')),
+                      PopupMenuItem(value: -1, child: Text('Hôm qua (${shortDay(-1)})')),
+                      PopupMenuItem(value: -2, child: Text('Hôm kia (${shortDay(-2)})')),
+                    ];
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: _posDateOffset == 0 ? (isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC)) : const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: _posDateOffset == 0 ? (isDark ? Colors.white24 : const Color(0xFFCBD5E1)) : const Color(0xFFF59E0B)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          () {
+                            final p = vnDayKey(_posDateOffset).split('-');
+                            final dStr = '${p[2]}/${p[1]}';
+                            if (_posDateOffset == -1) return 'Hôm qua ($dStr)';
+                            if (_posDateOffset == -2) return 'Hôm kia ($dStr)';
+                            return 'Hôm nay ($dStr)';
+                          }(),
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: _posDateOffset == 0 ? (isDark ? Colors.white : const Color(0xFF0F172A)) : const Color(0xFF92400E),
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        Icon(
+                          Icons.arrow_drop_down,
+                          size: 16,
+                          color: _posDateOffset == 0 ? (isDark ? Colors.white70 : const Color(0xFF475569)) : const Color(0xFF92400E),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
           TextField(
             controller: _posSearchCtrl,
             decoration: InputDecoration(
@@ -2279,8 +2346,13 @@ class _HomePageState extends State<HomePage> {
     }
 
     try {
+      final targetDayKey = vnDayKey(_posDateOffset);
+      final targetCreatedAt = _posDateOffset == 0
+          ? FieldValue.serverTimestamp()
+          : Timestamp.fromDate(DateTime.now().add(Duration(days: _posDateOffset)));
+
       if (_editingOrder != null) {
-        await FirebaseFirestore.instance.collection('orders').doc(_editingOrder!['id']).update({
+        final updateData = <String, dynamic>{
           'items': finalItems,
           'shippingFee': _posShippingFee,
           'discount': _posDiscount,
@@ -2288,9 +2360,16 @@ class _HomePageState extends State<HomePage> {
           'customerName': _posCustCtrl.text.trim().isEmpty ? (_editingOrder!['customerName'] ?? 'Khách lẻ') : _posCustCtrl.text.trim(),
           'paymentMethod': _posPayMethod,
           'note': _posOrderNote.trim(),
-        });
+        };
+        if (targetDayKey != (_editingOrder!['dayKey']?.toString() ?? vnDayKey(0))) {
+          updateData['dayKey'] = targetDayKey;
+          updateData['createdAt'] = targetCreatedAt;
+        }
+        await FirebaseFirestore.instance.collection('orders').doc(_editingOrder!['id']).update(updateData);
+        if (_kdsPeriod != 'today') _loadRangeOrders(_kdsPeriod);
         setState(() {
           _editingOrder = null;
+          _posDateOffset = 0;
           _posCart.clear();
           _posCustCtrl.clear();
           _posShippingFee = 0;
@@ -2314,10 +2393,12 @@ class _HomePageState extends State<HomePage> {
         'totalAmount': total,
         'customerName': _posCustCtrl.text.trim().isEmpty ? 'Khách tại quầy' : _posCustCtrl.text.trim(),
         'note': _posOrderNote.trim(),
-        'dayKey': vnDayKey(),
-        'createdAt': FieldValue.serverTimestamp(),
+        'dayKey': targetDayKey,
+        'createdAt': targetCreatedAt,
       });
+      if (_kdsPeriod != 'today') _loadRangeOrders(_kdsPeriod);
       setState(() {
+        _posDateOffset = 0;
         _posCart.clear();
         _posCustCtrl.clear();
         _posShippingFee = 0;
