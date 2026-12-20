@@ -341,7 +341,7 @@ jobs:
               pl["CFBundleDisplayName"] = "HUHI POS"
               pl["NSPhotoLibraryUsageDescription"] = "Chọn ảnh món ăn từ thư viện để cập nhật thực đơn HUHI."
               pl["NSCameraUsageDescription"] = "Chụp ảnh món ăn để cập nhật thực đơn HUHI."
-              pl["UIBackgroundModes"] = list(dict.fromkeys(pl.get("UIBackgroundModes", []) + ["audio"]))
+              pl["UIBackgroundModes"] = list(dict.fromkeys(pl.get("UIBackgroundModes", []) + ["audio", "remote-notification"]))
               url_types = pl.get("CFBundleURLTypes", [])
               rev_id = "com.googleusercontent.apps.1062932761853-aeitdlqkhvdgnbgisg1f1oimhi67r56c"
               has_rev = any(rev_id in ut.get("CFBundleURLSchemes", []) for ut in url_types if isinstance(ut, dict))

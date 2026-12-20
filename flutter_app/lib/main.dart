@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
@@ -504,6 +505,42 @@ class _HomePageState extends State<HomePage> {
     _initTts();
     _listenFirestore();
     _startAndroidKeepAlive();
+    _initPushNotifications();
+  }
+
+  Future<void> _initPushNotifications() async {
+    try {
+      final messaging = FirebaseMessaging.instance;
+      await messaging.requestPermission(alert: true, badge: true, sound: true);
+      final token = await messaging.getToken();
+      if (token != null && token.isNotEmpty) {
+        await _saveFcmToken(token);
+      }
+      messaging.onTokenRefresh.listen((newToken) {
+        if (newToken.isNotEmpty) _saveFcmToken(newToken);
+      });
+      FirebaseMessaging.onMessage.listen((msg) {
+        final notif = msg.notification;
+        if (notif != null && _soundEnabled) {
+          _showLocalNotif(notif.title ?? 'HUHI POS', notif.body ?? 'Có đơn mới!');
+        }
+      });
+    } catch (_) {
+      // AltStore free Apple IDs do not have APNs entitlement; silently skip push setup.
+    }
+  }
+
+  Future<void> _saveFcmToken(String token) async {
+    try {
+      final plat = defaultTargetPlatform == TargetPlatform.iOS
+          ? 'ios'
+          : (defaultTargetPlatform == TargetPlatform.android ? 'android' : 'web');
+      await FirebaseFirestore.instance.collection('fcm_tokens').doc(token).set({
+        'token': token,
+        'platform': plat,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (_) {}
   }
 
   Future<void> _startAndroidKeepAlive() async {
