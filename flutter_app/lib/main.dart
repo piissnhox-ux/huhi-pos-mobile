@@ -651,7 +651,7 @@ class _HomePageState extends State<HomePage> {
     );
 
     _syncTimer?.cancel();
-    _syncTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+    _syncTimer = Timer.periodic(const Duration(seconds: 2), (_) async {
       try {
         final snap = await FirebaseFirestore.instance
             .collection('orders')
