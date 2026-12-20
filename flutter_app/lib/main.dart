@@ -521,7 +521,7 @@ class _HomePageState extends State<HomePage> {
       });
       FirebaseMessaging.onMessage.listen((msg) {
         final notif = msg.notification;
-        if (notif != null && _soundEnabled) {
+        if (notif != null && _soundOn) {
           _showLocalNotif(notif.title ?? 'HUHI POS', notif.body ?? 'Có đơn mới!');
         }
       });
