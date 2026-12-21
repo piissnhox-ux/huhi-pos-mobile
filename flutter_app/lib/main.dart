@@ -1646,11 +1646,12 @@ class _HomePageState extends State<HomePage> {
     final shipFee = (o['shippingFee'] as num? ?? 0).toInt();
     final disc = (o['discount'] as num? ?? 0).toInt();
 
+    final isDarkCard = Theme.of(context).brightness == Brightness.dark;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: isDark ? Colors.white.withOpacity(0.18) : Colors.white.withOpacity(0.85), width: 1.2),
+        side: BorderSide(color: isDarkCard ? Colors.white.withOpacity(0.18) : Colors.white.withOpacity(0.85), width: 1.2),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
