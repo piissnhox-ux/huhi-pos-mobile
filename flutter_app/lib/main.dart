@@ -123,9 +123,9 @@ class HuhiBepApp extends StatelessWidget {
 
   ThemeData _buildTheme(Brightness b) {
     final isDark = b == Brightness.dark;
-    final borderCol = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
-    final fillCol = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
-    final cardCol = isDark ? const Color(0xFF1E293B).withOpacity(0.86) : Colors.white.withOpacity(0.88);
+    final borderCol = isDark ? Colors.white.withOpacity(0.18) : Colors.white.withOpacity(0.85);
+    final fillCol = isDark ? Colors.white.withOpacity(0.08) : Colors.white.withOpacity(0.65);
+    final cardCol = isDark ? Colors.white.withOpacity(0.08) : Colors.white.withOpacity(0.56);
     return ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB), brightness: b),
       useMaterial3: true,
@@ -983,9 +983,13 @@ class _HomePageState extends State<HomePage> {
 
     return Scaffold(
       extendBody: true,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         elevation: 0,
+        systemOverlayStyle: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         title: Row(
           children: [
             ClipRRect(borderRadius: BorderRadius.circular(9), child: Image.asset('assets/icon.png', width: 32, height: 32)),
@@ -1083,22 +1087,25 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
-          Column(
-            children: [
-              if (_bankEvents.isNotEmpty) _buildBankBanner(_bankEvents.first),
-              Expanded(
-                child: IndexedStack(
-                  index: _tabIndex,
-                  children: [
-                    _buildOverviewTab(isDark),
-                    _buildKdsTab(isDark),
-                    _buildPosTab(isDark),
-                    _buildMenuEditorTab(isDark),
-                    _buildMoreTab(isDark),
-                  ],
+          SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                if (_bankEvents.isNotEmpty) _buildBankBanner(_bankEvents.first),
+                Expanded(
+                  child: IndexedStack(
+                    index: _tabIndex,
+                    children: [
+                      _buildOverviewTab(isDark),
+                      _buildKdsTab(isDark),
+                      _buildPosTab(isDark),
+                      _buildMenuEditorTab(isDark),
+                      _buildMoreTab(isDark),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -1114,10 +1121,11 @@ class _HomePageState extends State<HomePage> {
       (Icons.restaurant_menu_rounded, 'Thực đơn', 3),
       (Icons.grid_view_rounded, 'Nhiều hơn', 4),
     ];
-    return SafeArea(
-      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+    final sysBottom = MediaQuery.of(context).padding.bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(10, 0, 10, sysBottom > 0 ? (sysBottom * 0.45).clamp(6.0, 16.0) : 8),
       child: SizedBox(
-        height: 80,
+        height: 74,
         child: Stack(
           alignment: Alignment.bottomCenter,
           clipBehavior: Clip.none,
@@ -1125,51 +1133,37 @@ class _HomePageState extends State<HomePage> {
             ClipRRect(
               borderRadius: BorderRadius.circular(999),
               child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
                 child: Container(
-                  height: 66,
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+                  height: 60,
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(999),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: isDark
-                          ? [
-                              Colors.white.withOpacity(0.15),
-                              const Color(0xFF0F172A).withOpacity(0.36),
-                              const Color(0xFF3B82F6).withOpacity(0.18),
-                            ]
-                          : [
-                              Colors.white.withOpacity(0.44),
-                              Colors.white.withOpacity(0.20),
-                              const Color(0xFFDBEAFE).withOpacity(0.36),
-                            ],
-                    ),
+                    color: isDark ? Colors.white.withOpacity(0.08) : Colors.white.withOpacity(0.22),
                     border: Border.all(
-                      color: isDark ? Colors.white.withOpacity(0.28) : Colors.white.withOpacity(0.9),
-                      width: 1.4,
+                      color: isDark ? Colors.white.withOpacity(0.28) : Colors.white.withOpacity(0.78),
+                      width: 1.3,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(isDark ? 0.55 : 0.16),
-                        blurRadius: 28,
-                        offset: const Offset(0, 10),
+                        color: Colors.black.withOpacity(isDark ? 0.55 : 0.14),
+                        blurRadius: 24,
+                        offset: const Offset(0, 8),
                       ),
                     ],
                   ),
                   child: Row(
                     children: items.map((it) {
                       final (icon, label, idx) = it;
-                      if (idx == 2) return const SizedBox(width: 72);
+                      if (idx == 2) return const SizedBox(width: 66);
                       final active = _tabIndex == idx;
-                      final fg = active ? Colors.white : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155));
+                      final fg = active ? Colors.white : (isDark ? const Color(0xFFE2E8F0) : const Color(0xFF1E293B));
                       return Expanded(
                         child: GestureDetector(
                           onTap: () => setState(() => _tabIndex = idx),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 180),
-                            height: 52,
+                            height: 48,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(999),
                               gradient: active
@@ -1180,15 +1174,15 @@ class _HomePageState extends State<HomePage> {
                                     )
                                   : null,
                               boxShadow: active
-                                  ? [BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.38), blurRadius: 14, offset: const Offset(0, 4))]
+                                  ? [BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.40), blurRadius: 12, offset: const Offset(0, 4))]
                                   : null,
                             ),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(icon, size: 20, color: fg),
+                                Icon(icon, size: 19, color: fg),
                                 const SizedBox(height: 2),
-                                Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: fg)),
+                                Text(label, style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: fg)),
                               ],
                             ),
                           ),
@@ -1205,29 +1199,23 @@ class _HomePageState extends State<HomePage> {
                 onTap: () => setState(() => _tabIndex = 2),
                 child: ClipOval(
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                    filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
                     child: Container(
-                      width: 68,
-                      height: 68,
-                      padding: const EdgeInsets.all(5),
+                      width: 62,
+                      height: 62,
+                      padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: isDark
-                              ? [Colors.white.withOpacity(0.22), const Color(0xFF0F172A).withOpacity(0.45)]
-                              : [Colors.white.withOpacity(0.75), Colors.white.withOpacity(0.30)],
-                        ),
+                        color: isDark ? Colors.white.withOpacity(0.12) : Colors.white.withOpacity(0.34),
                         border: Border.all(
-                          color: isDark ? Colors.white.withOpacity(0.3) : Colors.white.withOpacity(0.95),
+                          color: isDark ? Colors.white.withOpacity(0.32) : Colors.white.withOpacity(0.88),
                           width: 1.3,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: (isDark ? Colors.black : const Color(0xFF2563EB)).withOpacity(0.32),
-                            blurRadius: 22,
-                            offset: const Offset(0, 8),
+                            color: (isDark ? Colors.black : const Color(0xFF2563EB)).withOpacity(0.28),
+                            blurRadius: 20,
+                            offset: const Offset(0, 6),
                           ),
                         ],
                       ),
@@ -1241,10 +1229,10 @@ class _HomePageState extends State<HomePage> {
                           ),
                           border: Border.all(color: Colors.white.withOpacity(0.55), width: 1),
                           boxShadow: [
-                            BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.48), blurRadius: 16, offset: const Offset(0, 6)),
+                            BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.45), blurRadius: 14, offset: const Offset(0, 5)),
                           ],
                         ),
-                        child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
+                        child: const Icon(Icons.add_rounded, color: Colors.white, size: 26),
                       ),
                     ),
                   ),
@@ -1662,7 +1650,7 @@ class _HomePageState extends State<HomePage> {
       margin: const EdgeInsets.only(bottom: 10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: status == 'new' ? Colors.red : (status == 'doing' ? const Color(0xFF2563EB) : Colors.grey.shade400), width: 1.5),
+        side: BorderSide(color: isDark ? Colors.white.withOpacity(0.18) : Colors.white.withOpacity(0.85), width: 1.2),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
@@ -2122,7 +2110,7 @@ class _HomePageState extends State<HomePage> {
     final subTotal = _posCart.fold<int>(0, (s, c) => s + c.unitPrice * c.qty);
     final total = max(0, subTotal + _posShippingFee - _posDiscount);
     final cmdMatch = _parsePosCommand(_posSearch, subTotal);
-    final bottomPad = MediaQuery.of(context).viewInsets.bottom > 0 ? 8.0 : 88.0;
+    final bottomPad = MediaQuery.of(context).viewInsets.bottom > 0 ? 8.0 : 88.0 + MediaQuery.of(context).padding.bottom * 0.45;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(12, 4, 12, bottomPad),
@@ -2889,12 +2877,18 @@ class _HomePageState extends State<HomePage> {
                     children: [
                       for (final b in buckets)
                         Expanded(
-                          child: Text(
-                            b.showLabel ? b.label : '',
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.visible,
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isDark ? Colors.white60 : const Color(0xFF64748B)),
+                          child: SizedBox(
+                            height: 18,
+                            child: Center(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  b.showLabel ? b.label : '',
+                                  maxLines: 1,
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isDark ? Colors.white60 : const Color(0xFF64748B)),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                     ],
@@ -3270,22 +3264,30 @@ class _HomePageState extends State<HomePage> {
                               }),
                             ),
                             if (isOpen)
-                              for (final item in catItems)
+                              for (int di = 0; di < catItems.length; di++) ...[
+                                Divider(
+                                  height: 1,
+                                  thickness: 0.7,
+                                  indent: 16,
+                                  endIndent: 16,
+                                  color: isDark ? Colors.white.withOpacity(0.16) : Colors.black.withOpacity(0.14),
+                                ),
                                 ListTile(
-                                  leading: _buildDishThumb(item.image, size: 44),
-                                  title: Text(item.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                                  subtitle: Text('${fmtVnd(item.price)} · ${item.modifierIds.length} nhóm topping', style: const TextStyle(fontSize: 12)),
+                                  leading: _buildDishThumb(catItems[di].image, size: 44),
+                                  title: Text(catItems[di].name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+                                  subtitle: Text('${fmtVnd(catItems[di].price)} · ${catItems[di].modifierIds.length} nhóm topping', style: const TextStyle(fontSize: 12)),
                                   trailing: Row(
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Switch(
-                                        value: item.available,
-                                        onChanged: (val) => FirebaseFirestore.instance.collection('menu_items').doc(item.id).set({'available': val}, SetOptions(merge: true)),
+                                        value: catItems[di].available,
+                                        onChanged: (val) => FirebaseFirestore.instance.collection('menu_items').doc(catItems[di].id).set({'available': val}, SetOptions(merge: true)),
                                       ),
-                                      TextButton(onPressed: () => _openDishEditDialog(item, defaultCatId: cat.id), child: const Text('Sửa')),
+                                      TextButton(onPressed: () => _openDishEditDialog(catItems[di], defaultCatId: cat.id), child: const Text('Sửa')),
                                     ],
                                   ),
                                 ),
+                              ],
                           ],
                         ),
                       );
