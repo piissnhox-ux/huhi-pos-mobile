@@ -17,6 +17,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'menu_data.dart';
 
@@ -51,6 +52,13 @@ FirebaseOptions get _firebaseOptions {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final savedTheme = prefs.getString('huhi_theme_mode');
+    if (savedTheme == 'light') kThemeMode.value = ThemeMode.light;
+    else if (savedTheme == 'dark') kThemeMode.value = ThemeMode.dark;
+    else if (savedTheme == 'system') kThemeMode.value = ThemeMode.system;
+  } catch (_) {}
   String? initError;
   try {
     await Firebase.initializeApp(options: _firebaseOptions);
@@ -444,10 +452,12 @@ class _HomePageState extends State<HomePage> {
 
   List<Map<String, dynamic>> _orders = [];
   List<Map<String, dynamic>> _rangeOrders = [];
+  List<Map<String, dynamic>> _revRangeOrders = [];
   String _kdsPeriod = 'today'; // today | yesterday | 7days | all
   String _kdsPayFilter = 'all'; // all | active | unpaid | paid | cancelled
   String _kdsSourceFilter = 'all'; // all | qr | pos
-  String _revPeriod = 'today'; // today | yesterday | month | all
+  String _revPeriod = 'today'; // today | yesterday | 7days | month | prev_month | quarter | year | custom | all
+  DateTimeRange? _revCustomRange;
 
   List<Map<String, dynamic>> _bankEvents = [];
   List<Map<String, dynamic>> _allBankEvents = [];
@@ -793,21 +803,53 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _loadRangeOrders(String period) async {
+  String _fmtIso(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Future<void> _loadRangeOrders(String period, {DateTimeRange? customRange, bool forRev = false}) async {
     if (period == 'today') {
-      if (mounted) setState(() => _rangeOrders = _orders);
+      if (mounted) {
+        setState(() {
+          if (forRev) {
+            _revRangeOrders = _orders;
+          } else {
+            _rangeOrders = _orders;
+          }
+        });
+      }
       return;
     }
     QuerySnapshot<Map<String, dynamic>> snap;
+    final col = FirebaseFirestore.instance.collection('orders');
+    final nowVn = DateTime.now().toUtc().add(const Duration(hours: 7));
     if (period == 'yesterday') {
-      snap = await FirebaseFirestore.instance.collection('orders').where('dayKey', isEqualTo: vnDayKey(-1)).get();
+      snap = await col.where('dayKey', isEqualTo: vnDayKey(-1)).get();
     } else if (period == '7days') {
-      snap = await FirebaseFirestore.instance.collection('orders').where('dayKey', isGreaterThanOrEqualTo: vnDayKey(-6)).get();
+      snap = await col.where('dayKey', isGreaterThanOrEqualTo: vnDayKey(-6)).get();
     } else if (period == 'month') {
       final ym = vnDayKey(0).substring(0, 7);
-      snap = await FirebaseFirestore.instance.collection('orders').where('dayKey', isGreaterThanOrEqualTo: '$ym-01').get();
+      snap = await col.where('dayKey', isGreaterThanOrEqualTo: '$ym-01').get();
+    } else if (period == 'prev_month') {
+      final firstThis = DateTime(nowVn.year, nowVn.month, 1);
+      final lastPrev = firstThis.subtract(const Duration(days: 1));
+      final firstPrev = DateTime(lastPrev.year, lastPrev.month, 1);
+      snap = await col
+          .where('dayKey', isGreaterThanOrEqualTo: _fmtIso(firstPrev))
+          .where('dayKey', isLessThanOrEqualTo: _fmtIso(lastPrev))
+          .get();
+    } else if (period == 'quarter') {
+      final qStartMonth = ((nowVn.month - 1) ~/ 3) * 3 + 1;
+      final qStart = DateTime(nowVn.year, qStartMonth, 1);
+      snap = await col.where('dayKey', isGreaterThanOrEqualTo: _fmtIso(qStart)).get();
+    } else if (period == 'year') {
+      snap = await col.where('dayKey', isGreaterThanOrEqualTo: '${nowVn.year}-01-01').get();
+    } else if (period == 'custom' && (customRange ?? _revCustomRange) != null) {
+      final r = customRange ?? _revCustomRange!;
+      snap = await col
+          .where('dayKey', isGreaterThanOrEqualTo: _fmtIso(r.start))
+          .where('dayKey', isLessThanOrEqualTo: _fmtIso(r.end))
+          .get();
     } else {
-      snap = await FirebaseFirestore.instance.collection('orders').orderBy('createdAt', descending: true).limit(200).get();
+      snap = await col.orderBy('createdAt', descending: true).limit(1000).get();
     }
     final list = snap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
     list.sort((a, b) {
@@ -815,7 +857,15 @@ class _HomePageState extends State<HomePage> {
       final tb = (b['createdAt'] as Timestamp?)?.seconds ?? 0;
       return tb.compareTo(ta);
     });
-    if (mounted) setState(() => _rangeOrders = list);
+    if (mounted) {
+      setState(() {
+        if (forRev) {
+          _revRangeOrders = list;
+        } else {
+          _rangeOrders = list;
+        }
+      });
+    }
   }
 
   Future<void> _playAsset(String file) async {
@@ -1320,30 +1370,65 @@ class _HomePageState extends State<HomePage> {
   // ==========================================
   Widget _buildFilterDropdown({
     required bool isDark,
+    required String title,
     required String label,
     required String value,
     required List<(String, String)> options,
     required ValueChanged<String> onChanged,
   }) {
-    return PopupMenuButton<String>(
-      initialValue: value,
-      onSelected: onChanged,
-      itemBuilder: (_) => [
-        for (final opt in options)
-          PopupMenuItem<String>(
-            value: opt.$1,
-            child: Row(
-              children: [
-                if (opt.$1 == value) const Icon(Icons.check, size: 16, color: Color(0xFF2563EB)) else const SizedBox(width: 16),
-                const SizedBox(width: 8),
-                Text(opt.$2, style: TextStyle(fontWeight: opt.$1 == value ? FontWeight.w800 : FontWeight.w500)),
-              ],
+    final isActive = value != 'all' && value != 'today';
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: () {
+        showModalBottomSheet(
+          context: context,
+          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+          builder: (ctx) => SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(18, 14, 10, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                      IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
+                    ],
+                  ),
+                  for (final opt in options)
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                      title: Text(opt.$2, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500)),
+                      trailing: opt.$1 == value ? const Icon(Icons.check, color: Color(0xFF2563EB)) : null,
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        onChanged(opt.$1);
+                      },
+                    ),
+                ],
+              ),
             ),
           ),
-      ],
+        );
+      },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
         decoration: BoxDecoration(
+          color: isActive ? const Color(0xFF2563EB) : (isDark ? const Color(0xFF1E293B) : Colors.white),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: isActive ? const Color(0xFF2563EB) : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0))),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: isActive ? Colors.white : null)),
+            const SizedBox(width: 4),
+            Icon(Icons.keyboard_arrow_down, size: 17, color: isActive ? Colors.white : null),
+          ],
+        ),
+      ),
+    );
+  }
           color: isDark ? const Color(0xFF1E293B).withOpacity(0.92) : Colors.white.withOpacity(0.9),
           borderRadius: BorderRadius.circular(999),
           border: Border.all(color: isDark ? const Color(0xFF334155) : Colors.white),
@@ -1377,7 +1462,17 @@ class _HomePageState extends State<HomePage> {
     final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
     final debtSum = revSum - paidSum;
 
-    const periodOpts = [('today', 'Hôm nay'), ('yesterday', 'Hôm qua'), ('7days', '7 ngày qua'), ('all', 'Toàn thời gian')];
+    const periodOpts = [
+      ('today', 'Hôm nay'),
+      ('yesterday', 'Hôm qua'),
+      ('7days', '7 ngày qua'),
+      ('month', 'Tháng này'),
+      ('prev_month', 'Tháng trước'),
+      ('quarter', 'Quý này'),
+      ('year', 'Năm nay'),
+      ('all', 'Toàn thời gian'),
+      ('custom', 'Tuỳ chỉnh'),
+    ];
     const payOpts = [('all', 'Tất cả đơn'), ('active', 'Đang chờ / Làm'), ('unpaid', 'Chưa nhận tiền'), ('paid', 'Nhận đủ tiền'), ('cancelled', 'Đã hủy')];
     const srcOpts = [('all', 'Tất cả loại đơn'), ('qr', 'Khách QR'), ('pos', 'Tại quầy')];
     final periodLabel = periodOpts.firstWhere((e) => e.$1 == _kdsPeriod, orElse: () => periodOpts.first).$2;
@@ -1394,17 +1489,34 @@ class _HomePageState extends State<HomePage> {
               children: [
                 _buildFilterDropdown(
                   isDark: isDark,
+                  title: 'Chọn thời gian',
                   label: periodLabel,
                   value: _kdsPeriod,
                   options: periodOpts,
                   onChanged: (v) async {
-                    setState(() => _kdsPeriod = v);
-                    await _loadRangeOrders(v);
+                    if (v == 'custom') {
+                      final now = DateTime.now();
+                      final picked = await showDateRangePicker(
+                        context: context,
+                        firstDate: DateTime(2025, 1, 1),
+                        lastDate: now.add(const Duration(days: 1)),
+                        initialDateRange: DateTimeRange(start: now.subtract(const Duration(days: 6)), end: now),
+                        helpText: 'Chọn khoảng ngày',
+                        saveText: 'Áp dụng',
+                      );
+                      if (picked == null) return;
+                      setState(() => _kdsPeriod = 'custom');
+                      await _loadRangeOrders('custom', customRange: picked);
+                    } else {
+                      setState(() => _kdsPeriod = v);
+                      await _loadRangeOrders(v);
+                    }
                   },
                 ),
                 const SizedBox(width: 8),
                 _buildFilterDropdown(
                   isDark: isDark,
+                  title: 'Trạng thái đơn',
                   label: payLabel,
                   value: _kdsPayFilter,
                   options: payOpts,
@@ -1413,6 +1525,7 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(width: 8),
                 _buildFilterDropdown(
                   isDark: isDark,
+                  title: 'Loại đơn',
                   label: srcLabel,
                   value: _kdsSourceFilter,
                   options: srcOpts,
@@ -2453,11 +2566,143 @@ class _HomePageState extends State<HomePage> {
   // ==========================================
   // TAB 0: TỔNG QUAN (Knote Overview)
   // ==========================================
+  List<({String label, int value, bool showLabel})> _buildOverviewBuckets(List<Map<String, dynamic>> valid) {
+    final nowVn = DateTime.now().toUtc().add(const Duration(hours: 7));
+    if (_revPeriod == 'today' || _revPeriod == 'yesterday') {
+      final sums = List<int>.filled(12, 0);
+      for (final o in valid) {
+        final ts = o['createdAt'];
+        if (ts is Timestamp) {
+          final dt = ts.toDate().toUtc().add(const Duration(hours: 7));
+          sums[(dt.hour ~/ 2).clamp(0, 11)] += (o['totalAmount'] as num? ?? 0).toInt();
+        }
+      }
+      return [
+        for (int i = 0; i < 12; i++)
+          (label: '${i * 2}-${i * 2 + 2}h', value: sums[i], showLabel: i == 0 || i == 3 || i == 6 || i == 9)
+      ];
+    }
+    if (_revPeriod == 'month' || _revPeriod == 'prev_month') {
+      final ref = _revPeriod == 'month'
+          ? DateTime(nowVn.year, nowVn.month, 1)
+          : DateTime(nowVn.year, nowVn.month, 1).subtract(const Duration(days: 1));
+      final mm = ref.month;
+      final lastDay = DateTime(ref.year, ref.month + 1, 0).day;
+      final sums = List<int>.filled(5, 0);
+      for (final o in valid) {
+        final dk = (o['dayKey'] ?? '').toString();
+        if (dk.length >= 10) {
+          final day = int.tryParse(dk.substring(8, 10)) ?? 1;
+          final idx = day <= 7 ? 0 : day <= 14 ? 1 : day <= 21 ? 2 : day <= 28 ? 3 : 4;
+          sums[idx] += (o['totalAmount'] as num? ?? 0).toInt();
+        }
+      }
+      final labels = ['1-7/$mm', '8-14/$mm', '15-21/$mm', '22-28/$mm', lastDay > 29 ? '29-$lastDay/$mm' : '29/$mm'];
+      return [for (int i = 0; i < 5; i++) (label: labels[i], value: sums[i], showLabel: true)];
+    }
+    if (_revPeriod == 'quarter' || _revPeriod == 'year' || _revPeriod == 'all') {
+      final byYm = <String, int>{};
+      for (final o in valid) {
+        final dk = (o['dayKey'] ?? '').toString();
+        if (dk.length >= 7) {
+          final ym = dk.substring(0, 7);
+          byYm[ym] = (byYm[ym] ?? 0) + (o['totalAmount'] as num? ?? 0).toInt();
+        }
+      }
+      final keys = byYm.keys.toList()..sort();
+      return [
+        for (final k in keys)
+          (label: 'T${int.tryParse(k.substring(5, 7)) ?? k}', value: byYm[k] ?? 0, showLabel: true)
+      ];
+    }
+    // 7days or custom: group by day
+    final byDay = <String, int>{};
+    for (final o in valid) {
+      final dk = (o['dayKey'] ?? '').toString();
+      if (dk.isNotEmpty) byDay[dk] = (byDay[dk] ?? 0) + (o['totalAmount'] as num? ?? 0).toInt();
+    }
+    final keys = byDay.keys.toList()..sort();
+    final step = keys.length > 8 ? (keys.length / 5).ceil() : 1;
+    return [
+      for (int i = 0; i < keys.length; i++)
+        (
+          label: keys[i].length >= 10 ? '${keys[i].substring(8, 10)}/${keys[i].substring(5, 7)}' : keys[i],
+          value: byDay[keys[i]] ?? 0,
+          showLabel: i % step == 0 || i == keys.length - 1,
+        )
+    ];
+  }
+
+  Future<void> _openPeriodPickerSheet() async {
+    const opts = [
+      ('today', 'Hôm nay'),
+      ('yesterday', 'Hôm qua'),
+      ('7days', '7 ngày qua'),
+      ('month', 'Tháng này'),
+      ('prev_month', 'Tháng trước'),
+      ('quarter', 'Quý này'),
+      ('year', 'Năm nay'),
+      ('custom', 'Tuỳ chỉnh'),
+    ];
+    await showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 14, 10, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  const Expanded(child: Text('Chọn thời gian', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                  IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
+                ],
+              ),
+              for (final o in opts)
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                  title: Text(o.$2, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500)),
+                  trailing: _revPeriod == o.$1 ? const Icon(Icons.check, color: Color(0xFF2563EB)) : null,
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    if (o.$1 == 'custom') {
+                      final now = DateTime.now();
+                      final picked = await showDateRangePicker(
+                        context: context,
+                        firstDate: DateTime(2025, 1, 1),
+                        lastDate: now.add(const Duration(days: 1)),
+                        initialDateRange: _revCustomRange ?? DateTimeRange(start: now.subtract(const Duration(days: 6)), end: now),
+                        helpText: 'Chọn khoảng ngày',
+                        saveText: 'Áp dụng',
+                      );
+                      if (picked == null) return;
+                      setState(() {
+                        _revCustomRange = picked;
+                        _revPeriod = 'custom';
+                      });
+                      await _loadRangeOrders('custom', customRange: picked, forRev: true);
+                    } else {
+                      setState(() => _revPeriod = o.$1);
+                      await _loadRangeOrders(o.$1, forRev: true);
+                    }
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildOverviewTab(bool isDark) {
-    final list = _revPeriod == 'today' ? _orders : _rangeOrders;
+    final list = _revPeriod == 'today' ? _orders : _revRangeOrders;
     final valid = list.where((o) => o['status'] != 'cancelled').toList();
     final total = valid.fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
     final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+    final buckets = _buildOverviewBuckets(valid);
+    final maxBucket = max(1, buckets.fold<int>(0, (m, b) => max(m, b.value)));
+    final isOtherActive = !const {'today', 'yesterday', 'month'}.contains(_revPeriod);
 
     final itemCounts = <String, int>{};
     for (final o in valid) {
@@ -2476,18 +2721,32 @@ class _HomePageState extends State<HomePage> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                for (final p in [('today', 'Hôm nay'), ('yesterday', 'Hôm qua'), ('month', 'Tháng này'), ('all', 'Tất cả')])
+                for (final p in [('today', 'Hôm nay'), ('yesterday', 'Hôm qua'), ('month', 'Tháng này')])
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: ChoiceChip(
-                      label: Text(p.$2),
+                      label: Text(p.$2, style: TextStyle(fontWeight: FontWeight.w600, color: _revPeriod == p.$1 ? Colors.white : null)),
                       selected: _revPeriod == p.$1,
+                      selectedColor: const Color(0xFF2563EB),
                       onSelected: (_) async {
                         setState(() => _revPeriod = p.$1);
-                        await _loadRangeOrders(p.$1);
+                        await _loadRangeOrders(p.$1, forRev: true);
                       },
                     ),
                   ),
+                ChoiceChip(
+                  label: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Khác', style: TextStyle(fontWeight: FontWeight.w600, color: isOtherActive ? Colors.white : null)),
+                      const SizedBox(width: 2),
+                      Icon(Icons.keyboard_arrow_down, size: 17, color: isOtherActive ? Colors.white : null),
+                    ],
+                  ),
+                  selected: isOtherActive,
+                  selectedColor: const Color(0xFF2563EB),
+                  onSelected: (_) => _openPeriodPickerSheet(),
+                ),
               ],
             ),
           ),
@@ -2503,11 +2762,88 @@ class _HomePageState extends State<HomePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Doanh thu (${valid.length} đơn)', style: const TextStyle(color: Color(0xFF9333EA), fontWeight: FontWeight.bold)),
-                const SizedBox(height: 4),
-                Text(fmtVnd(total), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Color(0xFFD946EF))),
-                const SizedBox(height: 6),
-                Text('Đã nhận: ${fmtVnd(paidSum)} · Còn nợ: ${fmtVnd(total - paidSum)}', style: const TextStyle(fontSize: 12.5)),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Doanh thu (${valid.length} đơn)', style: const TextStyle(color: Color(0xFF9333EA), fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 4),
+                        Text(fmtVnd(total), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Color(0xFFD946EF))),
+                        const SizedBox(height: 4),
+                        Text('Đã nhận: ${fmtVnd(paidSum)} · Còn nợ: ${fmtVnd(total - paidSum)}', style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white60 : const Color(0xFF64748B))),
+                      ],
+                    ),
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: const BoxDecoration(color: Color(0xFFA855F7), shape: BoxShape.circle),
+                      child: const Icon(Icons.savings_outlined, color: Colors.white, size: 22),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                if (buckets.isNotEmpty) ...[
+                  SizedBox(
+                    height: 145,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        for (final b in buckets)
+                          Expanded(
+                            child: Tooltip(
+                              message: '${b.label}: ${fmtVnd(b.value)}',
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 3),
+                                child: Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: b.value <= 0
+                                      ? const SizedBox(height: 2)
+                                      : Container(
+                                          height: max(12.0, (b.value / maxBucket) * 135.0),
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(8),
+                                            gradient: const LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              colors: [Color(0xFFBFDBFE), Color(0xFF60A5FA)],
+                                            ),
+                                          ),
+                                        ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      for (final b in buckets)
+                        Expanded(
+                          child: Text(
+                            b.showLabel ? b.label : '',
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.visible,
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isDark ? Colors.white60 : const Color(0xFF64748B)),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFF2563EB), shape: BoxShape.circle)),
+                      const SizedBox(width: 6),
+                      const Text('Doanh thu', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -2516,26 +2852,50 @@ class _HomePageState extends State<HomePage> {
         Card(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Hàng hóa bán chạy', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 8),
+                const Text('Hàng hóa bán chạy', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 10),
                 if (topItems.isEmpty)
-                  const Text('Chưa có món nào bán ra.', style: TextStyle(color: Colors.grey))
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 14),
+                    child: Text('Chưa có món nào bán ra.', style: TextStyle(color: Colors.grey, fontSize: 14.5)),
+                  )
                 else
-                  for (int i = 0; i < min(8, topItems.length); i++)
+                  for (int i = 0; i < min(5, topItems.length); i++) ...[
+                    if (i > 0) Divider(height: 1, thickness: 0.7, color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(child: Text('${i + 1}. ${topItems[i].key}', style: const TextStyle(fontSize: 13.5))),
-                          Text('x${topItems[i].value}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF2563EB))),
+                          SizedBox(
+                            width: 28,
+                            child: Text('${i + 1}', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: isDark ? Colors.white60 : const Color(0xFF64748B))),
+                          ),
+                          Expanded(
+                            child: Text(
+                              topItems[i].key,
+                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.3),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text('x${topItems[i].value}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                         ],
                       ),
                     ),
+                  ],
+                if (topItems.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Center(
+                    child: TextButton(
+                      onPressed: _openTopItemsSheet,
+                      child: const Text('Xem tất cả', style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -2544,6 +2904,191 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ],
+    );
+  }
+
+  Future<void> _openTopItemsSheet() async {
+    String period = _revPeriod;
+    DateTimeRange? customRange;
+    List<Map<String, dynamic>> sheetOrders = period == 'today'
+        ? List<Map<String, dynamic>>.from(_orders)
+        : List<Map<String, dynamic>>.from(_rangeOrders);
+    bool loading = false;
+
+    String fmtIso(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    String fmtShort(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+    Future<List<Map<String, dynamic>>> fetchRange(String p, DateTimeRange? r) async {
+      final col = FirebaseFirestore.instance.collection('orders');
+      QuerySnapshot<Map<String, dynamic>> snap;
+      if (p == 'today') {
+        snap = await col.where('dayKey', isEqualTo: vnDayKey(0)).get();
+      } else if (p == 'yesterday') {
+        snap = await col.where('dayKey', isEqualTo: vnDayKey(-1)).get();
+      } else if (p == 'month') {
+        final ym = vnDayKey(0).substring(0, 7);
+        snap = await col.where('dayKey', isGreaterThanOrEqualTo: '$ym-01').get();
+      } else if (p == 'prev_month') {
+        final now = DateTime.now().toUtc().add(const Duration(hours: 7));
+        final firstThis = DateTime(now.year, now.month, 1);
+        final lastPrev = firstThis.subtract(const Duration(days: 1));
+        final firstPrev = DateTime(lastPrev.year, lastPrev.month, 1);
+        snap = await col
+            .where('dayKey', isGreaterThanOrEqualTo: fmtIso(firstPrev))
+            .where('dayKey', isLessThanOrEqualTo: fmtIso(lastPrev))
+            .get();
+      } else if (p == 'custom' && r != null) {
+        snap = await col
+            .where('dayKey', isGreaterThanOrEqualTo: fmtIso(r.start))
+            .where('dayKey', isLessThanOrEqualTo: fmtIso(r.end))
+            .get();
+      } else {
+        snap = await col.orderBy('createdAt', descending: true).limit(1000).get();
+      }
+      return snap.docs.map((d) => {'id': d.id, ...d.data()}).toList();
+    }
+
+    if (!mounted) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final valid = sheetOrders.where((o) => o['status'] != 'cancelled').toList();
+          final counts = <String, int>{};
+          final revs = <String, int>{};
+          for (final o in valid) {
+            for (final it in (o['items'] as List? ?? [])) {
+              final n = (it['name'] ?? '').toString();
+              if (n.isEmpty) continue;
+              final q = (it['qty'] as num?)?.toInt() ?? 1;
+              final up = (it['unitPrice'] as num?)?.toInt() ?? 0;
+              counts[n] = (counts[n] ?? 0) + q;
+              revs[n] = (revs[n] ?? 0) + q * up;
+            }
+          }
+          final ranked = counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+          final totalQty = ranked.fold<int>(0, (s, e) => s + e.value);
+
+          Future<void> selectPeriod(String p) async {
+            if (p == 'custom') {
+              final now = DateTime.now();
+              final picked = await showDateRangePicker(
+                context: ctx,
+                firstDate: DateTime(2025, 1, 1),
+                lastDate: now.add(const Duration(days: 1)),
+                initialDateRange: customRange ?? DateTimeRange(start: now.subtract(const Duration(days: 6)), end: now),
+                helpText: 'Chọn khoảng ngày',
+                saveText: 'Áp dụng',
+              );
+              if (picked == null) return;
+              customRange = picked;
+            }
+            setS(() { period = p; loading = true; });
+            try {
+              final rows = await fetchRange(p, customRange);
+              if (ctx.mounted) setS(() { sheetOrders = rows; loading = false; });
+            } catch (_) {
+              if (ctx.mounted) setS(() => loading = false);
+            }
+          }
+
+          return SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.9,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 10, 8),
+                  child: Row(
+                    children: [
+                      const Expanded(child: Text('Hàng hóa bán chạy', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
+                      IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
+                    ],
+                  ),
+                ),
+                SizedBox(
+                  height: 40,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    children: [
+                      for (final p in [
+                        ('today', 'Hôm nay'),
+                        ('yesterday', 'Hôm qua'),
+                        ('month', 'Tháng này'),
+                        ('prev_month', 'Tháng trước'),
+                        ('all', 'Tất cả'),
+                        ('custom', customRange != null && period == 'custom' ? '${fmtShort(customRange!.start)} - ${fmtShort(customRange!.end)}' : '📅 Tùy chỉnh'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(p.$2, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: period == p.$1 ? Colors.white : null)),
+                            selected: period == p.$1,
+                            selectedColor: const Color(0xFF2563EB),
+                            onSelected: (_) => selectPeriod(p.$1),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 6),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('${ranked.length} mặt hàng · $totalQty phần', style: TextStyle(fontSize: 13, color: isDark ? Colors.white60 : const Color(0xFF64748B))),
+                      Text('${valid.length} đơn', style: TextStyle(fontSize: 13, color: isDark ? Colors.white60 : const Color(0xFF64748B))),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+                Expanded(
+                  child: loading
+                      ? const Center(child: CircularProgressIndicator())
+                      : ranked.isEmpty
+                          ? const Center(child: Text('Chưa có món nào bán ra trong khoảng này.', style: TextStyle(color: Colors.grey)))
+                          : ListView.separated(
+                              padding: const EdgeInsets.fromLTRB(18, 6, 18, 24),
+                              itemCount: ranked.length,
+                              separatorBuilder: (_, __) => Divider(height: 1, thickness: 0.7, color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+                              itemBuilder: (_, i) {
+                                final e = ranked[i];
+                                final rev = revs[e.key] ?? 0;
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                  child: Row(
+                                    children: [
+                                      SizedBox(
+                                        width: 30,
+                                        child: Text('${i + 1}', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: isDark ? Colors.white60 : const Color(0xFF64748B))),
+                                      ),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(e.key, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                                            if (rev > 0)
+                                              Text(fmtVnd(rev), style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white54 : const Color(0xFF64748B))),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Text('x${e.value}', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 
@@ -3366,7 +3911,14 @@ class _HomePageState extends State<HomePage> {
                                 child: ChoiceChip(
                                   label: Center(child: Text(t.$2, style: const TextStyle(fontSize: 12))),
                                   selected: mode == t.$1,
-                                  onSelected: (_) => kThemeMode.value = t.$1,
+                                  onSelected: (_) async {
+                                    kThemeMode.value = t.$1;
+                                    try {
+                                      final prefs = await SharedPreferences.getInstance();
+                                      final val = t.$1 == ThemeMode.light ? 'light' : (t.$1 == ThemeMode.dark ? 'dark' : 'system');
+                                      await prefs.setString('huhi_theme_mode', val);
+                                    } catch (_) {}
+                                  },
                                 ),
                               ),
                             ),
