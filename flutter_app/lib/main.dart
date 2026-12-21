@@ -129,7 +129,7 @@ class HuhiBepApp extends StatelessWidget {
     return ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB), brightness: b),
       useMaterial3: true,
-      scaffoldBackgroundColor: isDark ? const Color(0xFF070B14) : const Color(0xFFFFFBEB),
+      scaffoldBackgroundColor: isDark ? const Color(0xFF040B14) : const Color(0xFFFFFBEB),
       cardTheme: CardThemeData(
         color: cardCol,
         elevation: 0,
@@ -1033,15 +1033,15 @@ class _HomePageState extends State<HomePage> {
           ),
           Positioned(
             top: -70,
-            left: -60,
+            left: -70,
             child: Container(
-              width: 260,
-              height: 260,
+              width: 340,
+              height: 340,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    (isDark ? const Color(0xFFF59E0B) : const Color(0xFFFBBF24)).withOpacity(isDark ? 0.20 : 0.32),
+                    (isDark ? const Color(0xFF06B6D4) : const Color(0xFFFBBF24)).withOpacity(isDark ? 0.30 : 0.32),
                     Colors.transparent,
                   ],
                 ),
@@ -1049,16 +1049,16 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           Positioned(
-            top: 120,
-            right: -80,
+            bottom: -60,
+            right: -90,
             child: Container(
-              width: 280,
-              height: 280,
+              width: 380,
+              height: 380,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    (isDark ? const Color(0xFF3B82F6) : const Color(0xFFF59E0B)).withOpacity(isDark ? 0.18 : 0.22),
+                    (isDark ? const Color(0xFF2563EB) : const Color(0xFFF59E0B)).withOpacity(isDark ? 0.38 : 0.22),
                     Colors.transparent,
                   ],
                 ),
@@ -1067,16 +1067,16 @@ class _HomePageState extends State<HomePage> {
           ),
           if (isDark)
             Positioned(
-              bottom: -60,
-              left: 40,
+              bottom: -40,
+              left: -40,
               child: Container(
-                width: 260,
-                height: 260,
+                width: 280,
+                height: 280,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: [
-                      const Color(0xFFD97706).withOpacity(0.14),
+                      const Color(0xFF10B981).withOpacity(0.20),
                       Colors.transparent,
                     ],
                   ),
