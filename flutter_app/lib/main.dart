@@ -1108,69 +1108,150 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildLiquidGlassNav(bool isDark) {
     final items = [
-      (Icons.analytics_outlined, 'Tổng quan', 0),
-      (Icons.receipt_long_outlined, 'Đơn hàng', 1),
-      (Icons.add, 'Tạo đơn', 2),
-      (Icons.menu_book_outlined, 'Thực đơn', 3),
-      (Icons.menu, 'Nhiều hơn', 4),
+      (Icons.bar_chart_rounded, 'Tổng quan', 0),
+      (Icons.receipt_long_rounded, 'Đơn hàng', 1),
+      (Icons.add_rounded, 'Tạo đơn', 2),
+      (Icons.restaurant_menu_rounded, 'Thực đơn', 3),
+      (Icons.grid_view_rounded, 'Nhiều hơn', 4),
     ];
     return SafeArea(
-      minimum: const EdgeInsets.fromLTRB(14, 0, 14, 4),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(999),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-            decoration: BoxDecoration(
+      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+      child: SizedBox(
+        height: 80,
+        child: Stack(
+          alignment: Alignment.bottomCenter,
+          clipBehavior: Clip.none,
+          children: [
+            ClipRRect(
               borderRadius: BorderRadius.circular(999),
-              color: isDark ? Colors.black.withOpacity(0.55) : Colors.white.withOpacity(0.45),
-              border: Border.all(color: isDark ? Colors.white.withOpacity(0.18) : Colors.white.withOpacity(0.8)),
-              boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 20, offset: const Offset(0, 6))],
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+                child: Container(
+                  height: 66,
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: isDark
+                          ? [
+                              Colors.white.withOpacity(0.15),
+                              const Color(0xFF0F172A).withOpacity(0.36),
+                              const Color(0xFF3B82F6).withOpacity(0.18),
+                            ]
+                          : [
+                              Colors.white.withOpacity(0.44),
+                              Colors.white.withOpacity(0.20),
+                              const Color(0xFFDBEAFE).withOpacity(0.36),
+                            ],
+                    ),
+                    border: Border.all(
+                      color: isDark ? Colors.white.withOpacity(0.28) : Colors.white.withOpacity(0.9),
+                      width: 1.4,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(isDark ? 0.55 : 0.16),
+                        blurRadius: 28,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: items.map((it) {
+                      final (icon, label, idx) = it;
+                      if (idx == 2) return const SizedBox(width: 72);
+                      final active = _tabIndex == idx;
+                      final fg = active ? Colors.white : (isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155));
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () => setState(() => _tabIndex = idx),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            height: 52,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(999),
+                              gradient: active
+                                  ? const LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [Color(0xFF3B82F6), Color(0xFF1D4ED8)],
+                                    )
+                                  : null,
+                              boxShadow: active
+                                  ? [BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.38), blurRadius: 14, offset: const Offset(0, 4))]
+                                  : null,
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(icon, size: 20, color: fg),
+                                const SizedBox(height: 2),
+                                Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: fg)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
             ),
-            child: Row(
-              children: items.map((it) {
-                final (icon, label, idx) = it;
-                final active = _tabIndex == idx;
-                if (idx == 2) {
-                  return GestureDetector(
-                    onTap: () => setState(() => _tabIndex = 2),
+            Positioned(
+              top: 0,
+              child: GestureDetector(
+                onTap: () => setState(() => _tabIndex = 2),
+                child: ClipOval(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                     child: Container(
-                      width: 38,
-                      height: 38,
-                      margin: const EdgeInsets.symmetric(horizontal: 4),
+                      width: 68,
+                      height: 68,
+                      padding: const EdgeInsets.all(5),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: const LinearGradient(colors: [Color(0xFF3B82F6), Color(0xFF1D4ED8)]),
-                        border: Border.all(color: Colors.white.withOpacity(0.75), width: 1.5),
-                        boxShadow: [BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.35), blurRadius: 10)],
-                      ),
-                      child: const Icon(Icons.add, color: Colors.white, size: 22),
-                    ),
-                  );
-                }
-                return Expanded(
-                  child: GestureDetector(
-                    onTap: () => setState(() => _tabIndex = idx),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(999),
-                        color: active ? (isDark ? Colors.white.withOpacity(0.16) : Colors.white.withOpacity(0.72)) : Colors.transparent,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(icon, size: 18, color: active ? const Color(0xFF2563EB) : (isDark ? Colors.white70 : Colors.black87)),
-                          Text(label, style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: active ? const Color(0xFF2563EB) : (isDark ? Colors.white70 : Colors.black87))),
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: isDark
+                              ? [Colors.white.withOpacity(0.22), const Color(0xFF0F172A).withOpacity(0.45)]
+                              : [Colors.white.withOpacity(0.75), Colors.white.withOpacity(0.30)],
+                        ),
+                        border: Border.all(
+                          color: isDark ? Colors.white.withOpacity(0.3) : Colors.white.withOpacity(0.95),
+                          width: 1.3,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: (isDark ? Colors.black : const Color(0xFF2563EB)).withOpacity(0.32),
+                            blurRadius: 22,
+                            offset: const Offset(0, 8),
+                          ),
                         ],
+                      ),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFF38BDF8), Color(0xFF2563EB), Color(0xFF1E3A8A)],
+                          ),
+                          border: Border.all(color: Colors.white.withOpacity(0.55), width: 1),
+                          boxShadow: [
+                            BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.48), blurRadius: 16, offset: const Offset(0, 6)),
+                          ],
+                        ),
+                        child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
                       ),
                     ),
                   ),
-                );
-              }).toList(),
+                ),
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
@@ -1424,22 +1505,6 @@ class _HomePageState extends State<HomePage> {
             Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: isActive ? Colors.white : null)),
             const SizedBox(width: 4),
             Icon(Icons.keyboard_arrow_down, size: 17, color: isActive ? Colors.white : null),
-          ],
-        ),
-      ),
-    );
-  }
-          color: isDark ? const Color(0xFF1E293B).withOpacity(0.92) : Colors.white.withOpacity(0.9),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: isDark ? const Color(0xFF334155) : Colors.white),
-          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 8, offset: const Offset(0, 2))],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
-            const SizedBox(width: 3),
-            const Icon(Icons.keyboard_arrow_down_rounded, size: 17),
           ],
         ),
       ),
