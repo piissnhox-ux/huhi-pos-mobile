@@ -11,6 +11,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_tts/flutter_tts.dart';
@@ -1886,152 +1887,14 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _showOrderDetailSheet(Map<String, dynamic> o) {
-    final items = (o['items'] as List? ?? []);
-    final subTotal = items.fold<int>(0, (s, it) => s + ((it['unitPrice'] as num? ?? 0) * (it['qty'] as num? ?? 1)).toInt());
-    final shipFee = (o['shippingFee'] as num? ?? 0).toInt();
-    final disc = (o['discount'] as num? ?? 0).toInt();
-    final total = (o['totalAmount'] as num? ?? 0).toInt();
-    final isPaid = o['paymentStatus'] == 'paid';
-    final code = o['orderCode']?.toString() ?? '';
-
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (ctx) {
-          final isDarkPage = Theme.of(ctx).brightness == Brightness.dark;
-          final subColor = isDarkPage ? Colors.white54 : const Color(0xFF64748B);
-          return Scaffold(
-            backgroundColor: isDarkPage ? const Color(0xFF040B14) : const Color(0xFFFFFBEB),
-            appBar: AppBar(
-              title: Text('Hóa đơn #$code', style: const TextStyle(fontWeight: FontWeight.w900)),
-              backgroundColor: Colors.transparent,
-              elevation: 0,
-            ),
-            body: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
-              child: Card(
-                elevation: 8,
-                shadowColor: Colors.black.withOpacity(isDarkPage ? 0.5 : 0.12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide.none),
-                color: isDarkPage ? const Color(0xFF111827) : Colors.white,
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('#$code · ${o['customerName'] ?? 'Khách lẻ'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-                      if ((o['dayKey'] ?? '').toString().isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 2),
-                          child: Text('Ngày: ${o['dayKey']}', style: TextStyle(fontSize: 12, color: subColor)),
-                        ),
-                      if ((o['note'] ?? '').toString().trim().isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Text('📝 ${o['note']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
-                        ),
-                      const Divider(height: 22),
-                      for (final it in items)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text('${it['name']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
-                                    if ((it['modifiers'] as List? ?? []).isNotEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 2),
-                                        child: Text(
-                                          '↳ ${(it['modifiers'] as List).map((m) => (m['qty'] ?? 1) > 1 ? '${m['qty']}× ${m['name']}' : m['name']).join(', ')}',
-                                          style: TextStyle(fontSize: 12, color: subColor),
-                                        ),
-                                      ),
-                                    if ((it['note'] ?? '').toString().trim().isNotEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.only(top: 2),
-                                        child: Text('↳ ${it['note']}', style: TextStyle(fontSize: 12, color: subColor)),
-                                      ),
-                                    Text('${it['qty']} × ${fmtVnd(it['unitPrice'] ?? 0)}', style: TextStyle(fontSize: 12, color: subColor)),
-                                  ],
-                                ),
-                              ),
-                              Text(fmtVnd((it['unitPrice'] ?? 0) * (it['qty'] ?? 1)), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
-                            ],
-                          ),
-                        ),
-                      const Divider(height: 22),
-                      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Tổng tiền hàng'), Text(fmtVnd(subTotal))]),
-                      if (shipFee > 0) Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Phí ship'), Text(fmtVnd(shipFee))]),
-                      if (disc > 0) Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Giảm giá', style: TextStyle(color: Colors.red)), Text('-${fmtVnd(disc)}', style: const TextStyle(color: Colors.red))]),
-                      const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text('Tổng cộng', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5)),
-                          Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: Color(0xFF2563EB))),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: isDarkPage ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Row(
-                          children: [
-                            GestureDetector(
-                              onTap: () => _showQrStickerDialog(total, code),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: Container(
-                                  color: Colors.white,
-                                  padding: const EdgeInsets.all(4),
-                                  child: Image.network(vietQrUrl(total, code), width: 112, height: 112),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Cửa hàng Hủ Hỉ', style: TextStyle(fontSize: 11.5, color: subColor)),
-                                  const Text('HO KINH DOANH HUHI', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
-                                  const Text('MB · 9917653391', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                                  Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: Color(0xFF2563EB))),
-                                  const SizedBox(height: 8),
-                                  if (isPaid)
-                                    const Text('✓ Đã nhận đủ tiền', style: TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold))
-                                  else
-                                    FilledButton.icon(
-                                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
-                                      onPressed: () async {
-                                        _playMoneyReceived(total);
-                                        await FirebaseFirestore.instance.collection('orders').doc(o['id']).update({'paymentStatus': 'paid'});
-                                        if (ctx.mounted) Navigator.pop(ctx);
-                                      },
-                                      icon: const Icon(Icons.check_circle, size: 17),
-                                      label: const Text('Nhận đủ tiền'),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          );
-        },
+        builder: (_) => _OrderReceiptPage(
+          order: o,
+          onShowQr: (total, code) => _showQrStickerDialog(total, code),
+          onPlayMoney: (total) => _playMoneyReceived(total),
+        ),
       ),
     );
   }
@@ -4262,6 +4125,222 @@ class _HomePageState extends State<HomePage> {
               child: const Text('Lưu'),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OrderReceiptPage extends StatefulWidget {
+  final Map<String, dynamic> order;
+  final void Function(int total, String code) onShowQr;
+  final void Function(int total) onPlayMoney;
+
+  const _OrderReceiptPage({
+    required this.order,
+    required this.onShowQr,
+    required this.onPlayMoney,
+  });
+
+  @override
+  State<_OrderReceiptPage> createState() => _OrderReceiptPageState();
+}
+
+class _OrderReceiptPageState extends State<_OrderReceiptPage> {
+  static const _channel = MethodChannel('com.huhi.bep/receipt');
+  final GlobalKey _receiptKey = GlobalKey();
+  bool _capturing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onScreenshot' && mounted) {
+        await _captureAndShareReceipt();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _channel.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  Future<void> _captureAndShareReceipt() async {
+    if (_capturing) return;
+    _capturing = true;
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      final boundary = _receiptKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      if (boundary == null) return;
+      final image = await boundary.toImage(pixelRatio: 2.5);
+      final byteData = await image.toByteData(format: ImageByteFormat.png);
+      if (byteData == null) return;
+      final pngBytes = byteData.buffer.asUint8List();
+      await _channel.invokeMethod('saveAndSharePng', {'bytes': pngBytes});
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đã lưu ảnh full hóa đơn vào Photos!'), duration: Duration(seconds: 2)),
+        );
+      }
+    } catch (_) {
+    } finally {
+      _capturing = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final o = widget.order;
+    final items = (o['items'] as List? ?? []);
+    final subTotal = items.fold<int>(0, (s, it) => s + ((it['unitPrice'] as num? ?? 0) * (it['qty'] as num? ?? 1)).toInt());
+    final shipFee = (o['shippingFee'] as num? ?? 0).toInt();
+    final disc = (o['discount'] as num? ?? 0).toInt();
+    final total = (o['totalAmount'] as num? ?? 0).toInt();
+    final isPaid = o['paymentStatus'] == 'paid';
+    final code = o['orderCode']?.toString() ?? '';
+    final isDarkPage = Theme.of(context).brightness == Brightness.dark;
+    final subColor = isDarkPage ? Colors.white54 : const Color(0xFF64748B);
+
+    return Scaffold(
+      backgroundColor: isDarkPage ? const Color(0xFF040B14) : const Color(0xFFFFFBEB),
+      appBar: AppBar(
+        title: Text('Hóa đơn #$code', style: const TextStyle(fontWeight: FontWeight.w900)),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        actions: [
+          IconButton(
+            tooltip: 'Chụp & gửi full bill',
+            onPressed: _captureAndShareReceipt,
+            icon: const Icon(Icons.ios_share_rounded),
+          ),
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
+        child: RepaintBoundary(
+          key: _receiptKey,
+          child: Card(
+            elevation: 14,
+            shadowColor: Colors.black.withOpacity(isDarkPage ? 0.72 : 0.28),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide.none),
+            color: isDarkPage ? const Color(0xFF111827) : Colors.white,
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('#$code · ${o['customerName'] ?? 'Khách lẻ'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                  if ((o['dayKey'] ?? '').toString().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text('Ngày: ${o['dayKey']}', style: TextStyle(fontSize: 12, color: subColor)),
+                    ),
+                  if ((o['note'] ?? '').toString().trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text('📝 ${o['note']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+                    ),
+                  const Divider(height: 22),
+                  for (final it in items)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('${it['name']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                                if ((it['modifiers'] as List? ?? []).isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text(
+                                      '↳ ${(it['modifiers'] as List).map((m) => (m['qty'] ?? 1) > 1 ? '${m['qty']}× ${m['name']}' : m['name']).join(', ')}',
+                                      style: TextStyle(fontSize: 12, color: subColor),
+                                    ),
+                                  ),
+                                if ((it['note'] ?? '').toString().trim().isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
+                                    child: Text('↳ ${it['note']}', style: TextStyle(fontSize: 12, color: subColor)),
+                                  ),
+                                Text('${it['qty']} × ${fmtVnd(it['unitPrice'] ?? 0)}', style: TextStyle(fontSize: 12, color: subColor)),
+                              ],
+                            ),
+                          ),
+                          Text(fmtVnd((it['unitPrice'] ?? 0) * (it['qty'] ?? 1)), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                        ],
+                      ),
+                    ),
+                  const Divider(height: 22),
+                  Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Tổng tiền hàng'), Text(fmtVnd(subTotal))]),
+                  if (shipFee > 0) Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Phí ship'), Text(fmtVnd(shipFee))]),
+                  if (disc > 0) Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Giảm giá', style: TextStyle(color: Colors.red)), Text('-${fmtVnd(disc)}', style: const TextStyle(color: Colors.red))]),
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Tổng cộng', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5)),
+                      Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: Color(0xFF2563EB))),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: isDarkPage ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      children: [
+                        GestureDetector(
+                          onTap: () => widget.onShowQr(total, code),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              color: Colors.white,
+                              padding: const EdgeInsets.all(4),
+                              child: Image.network(vietQrUrl(total, code), width: 112, height: 112),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Cửa hàng Hủ Hỉ', style: TextStyle(fontSize: 11.5, color: subColor)),
+                              const Text('HO KINH DOANH HUHI', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+                              const Text('MB · 9917653391', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                              Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: Color(0xFF2563EB))),
+                              const SizedBox(height: 8),
+                              if (isPaid)
+                                const Text('✓ Đã nhận đủ tiền', style: TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold))
+                              else
+                                FilledButton.icon(
+                                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+                                  onPressed: () async {
+                                    widget.onPlayMoney(total);
+                                    await FirebaseFirestore.instance.collection('orders').doc(o['id']).update({'paymentStatus': 'paid'});
+                                    if (mounted) Navigator.pop(context);
+                                  },
+                                  icon: const Icon(Icons.check_circle, size: 17),
+                                  label: const Text('Nhận đủ tiền'),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
