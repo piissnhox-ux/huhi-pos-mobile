@@ -28,6 +28,7 @@ const List<String> kStaffEmails = [
 
 final FlutterLocalNotificationsPlugin kNotif = FlutterLocalNotificationsPlugin();
 final ValueNotifier<ThemeMode> kThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
+final ValueNotifier<double> kGlassOpacity = ValueNotifier<double>(0.10);
 
 FirebaseOptions get _firebaseOptions {
   if (defaultTargetPlatform == TargetPlatform.iOS) {
@@ -58,6 +59,8 @@ Future<void> main() async {
     if (savedTheme == 'light') kThemeMode.value = ThemeMode.light;
     else if (savedTheme == 'dark') kThemeMode.value = ThemeMode.dark;
     else if (savedTheme == 'system') kThemeMode.value = ThemeMode.system;
+    final savedOpacity = prefs.getDouble('huhi_glass_opacity');
+    if (savedOpacity != null) kGlassOpacity.value = savedOpacity.clamp(0.02, 0.55);
   } catch (_) {}
   String? initError;
   try {
@@ -123,24 +126,26 @@ class HuhiBepApp extends StatelessWidget {
 
   ThemeData _buildTheme(Brightness b) {
     final isDark = b == Brightness.dark;
-    final borderCol = isDark ? Colors.white.withOpacity(0.18) : Colors.white.withOpacity(0.85);
-    final fillCol = isDark ? Colors.white.withOpacity(0.08) : Colors.white.withOpacity(0.65);
-    final cardCol = isDark ? Colors.white.withOpacity(0.08) : Colors.white.withOpacity(0.56);
+    final borderCol = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
+    final fillCol = isDark ? Colors.white.withOpacity(0.08) : Colors.white.withOpacity(0.75);
+    final cardCol = isDark ? Colors.white.withOpacity(0.08) : Colors.white.withOpacity(0.68);
+    final solidModalCol = isDark ? const Color(0xFF111827) : Colors.white;
     return ThemeData(
       colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB), brightness: b),
       useMaterial3: true,
       scaffoldBackgroundColor: isDark ? const Color(0xFF040B14) : const Color(0xFFFFFBEB),
       cardTheme: CardThemeData(
         color: cardCol,
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: borderCol)),
+        elevation: 6,
+        shadowColor: Colors.black.withOpacity(isDark ? 0.45 : 0.10),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide.none),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: cardCol,
+        backgroundColor: solidModalCol,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: cardCol,
+        backgroundColor: solidModalCol,
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -1122,36 +1127,40 @@ class _HomePageState extends State<HomePage> {
       (Icons.grid_view_rounded, 'Nhiều hơn', 4),
     ];
     final sysBottom = MediaQuery.of(context).padding.bottom;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(10, 0, 10, sysBottom > 0 ? (sysBottom * 0.45).clamp(6.0, 16.0) : 8),
-      child: SizedBox(
-        height: 74,
-        child: Stack(
-          alignment: Alignment.bottomCenter,
-          clipBehavior: Clip.none,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(999),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                child: Container(
-                  height: 60,
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(999),
-                    color: isDark ? Colors.white.withOpacity(0.08) : Colors.white.withOpacity(0.22),
-                    border: Border.all(
-                      color: isDark ? Colors.white.withOpacity(0.28) : Colors.white.withOpacity(0.78),
-                      width: 1.3,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(isDark ? 0.55 : 0.14),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
+    return ValueListenableBuilder<double>(
+      valueListenable: kGlassOpacity,
+      builder: (_, glassAlpha, __) {
+        final blurAmt = 3.0 + glassAlpha * 28.0;
+        return Padding(
+          padding: EdgeInsets.fromLTRB(10, 0, 10, sysBottom > 0 ? (sysBottom * 0.45).clamp(6.0, 16.0) : 8),
+          child: SizedBox(
+            height: 74,
+            child: Stack(
+              alignment: Alignment.bottomCenter,
+              clipBehavior: Clip.none,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: blurAmt, sigmaY: blurAmt),
+                    child: Container(
+                      height: 60,
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        color: Colors.white.withOpacity(glassAlpha),
+                        border: Border.all(
+                          color: isDark ? Colors.white.withOpacity(0.28) : Colors.white.withOpacity(0.78),
+                          width: 1.2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(isDark ? 0.50 : 0.14),
+                            blurRadius: 24,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
                   child: Row(
                     children: items.map((it) {
                       final (icon, label, idx) = it;
@@ -1242,6 +1251,8 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
       ),
+    );
+      },
     );
   }
 
@@ -1649,9 +1660,11 @@ class _HomePageState extends State<HomePage> {
     final isDarkCard = Theme.of(context).brightness == Brightness.dark;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
+      elevation: 6,
+      shadowColor: Colors.black.withOpacity(isDarkCard ? 0.45 : 0.10),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: isDarkCard ? Colors.white.withOpacity(0.18) : Colors.white.withOpacity(0.85), width: 1.2),
+        side: BorderSide.none,
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
@@ -1730,9 +1743,9 @@ class _HomePageState extends State<HomePage> {
               ),
               if ((it['modifiers'] as List? ?? []).isNotEmpty)
                 Text('↳ ${(it['modifiers'] as List).map((m) => m['qty'] > 1 ? '${m['qty']}× ${m['name']}' : m['name']).join(', ')}',
-                    style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w600)),
+                    style: TextStyle(color: isDarkCard ? Colors.white54 : const Color(0xFF64748B), fontSize: 11.5, fontWeight: FontWeight.w500)),
               if ((it['note'] ?? '').toString().isNotEmpty)
-                Text('↳ ${it['note']}', style: const TextStyle(color: Colors.red, fontSize: 12, fontWeight: FontWeight.w600)),
+                Text('↳ ${it['note']}', style: TextStyle(color: isDarkCard ? Colors.white54 : const Color(0xFF64748B), fontSize: 11.5, fontWeight: FontWeight.w500)),
               const SizedBox(height: 4),
             ],
             const Divider(),
@@ -1849,102 +1862,134 @@ class _HomePageState extends State<HomePage> {
     final isPaid = o['paymentStatus'] == 'paid';
     final code = o['orderCode']?.toString() ?? '';
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(child: Text('#$code · ${o['customerName'] ?? 'Khách lẻ'}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900))),
-                  IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(ctx)),
-                ],
-              ),
-              if ((o['note'] ?? '').toString().trim().isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text('📝 ${o['note']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
-                ),
-              const Divider(),
-              for (final it in items)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('${it['name']}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                            Text('${it['qty']} × ${fmtVnd(it['unitPrice'] ?? 0)}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                          ],
-                        ),
-                      ),
-                      Text(fmtVnd((it['unitPrice'] ?? 0) * (it['qty'] ?? 1)), style: const TextStyle(fontWeight: FontWeight.bold)),
-                    ],
-                  ),
-                ),
-              const Divider(),
-              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Tổng tiền hàng'), Text(fmtVnd(subTotal))]),
-              if (shipFee > 0) Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Phí ship'), Text(fmtVnd(shipFee))]),
-              if (disc > 0) Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Giảm giá', style: TextStyle(color: Colors.red)), Text('-${fmtVnd(disc)}', style: const TextStyle(color: Colors.red))]),
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Tổng cộng', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
-                  Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 19, color: Color(0xFF2563EB))),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Card(
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (ctx) {
+          final isDarkPage = Theme.of(ctx).brightness == Brightness.dark;
+          final subColor = isDarkPage ? Colors.white54 : const Color(0xFF64748B);
+          return Scaffold(
+            backgroundColor: isDarkPage ? const Color(0xFF040B14) : const Color(0xFFFFFBEB),
+            appBar: AppBar(
+              title: Text('Hóa đơn #$code', style: const TextStyle(fontWeight: FontWeight.w900)),
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+            ),
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
+              child: Card(
+                elevation: 8,
+                shadowColor: Colors.black.withOpacity(isDarkPage ? 0.5 : 0.12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide.none),
+                color: isDarkPage ? const Color(0xFF111827) : Colors.white,
                 child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Row(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      GestureDetector(
-                        onTap: () => _showQrStickerDialog(total, code),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            color: Colors.white,
-                            padding: const EdgeInsets.all(4),
-                            child: Image.network(vietQrUrl(total, code), width: 105, height: 105),
+                      Text('#$code · ${o['customerName'] ?? 'Khách lẻ'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                      if ((o['dayKey'] ?? '').toString().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text('Ngày: ${o['dayKey']}', style: TextStyle(fontSize: 12, color: subColor)),
+                        ),
+                      if ((o['note'] ?? '').toString().trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text('📝 ${o['note']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+                        ),
+                      const Divider(height: 22),
+                      for (final it in items)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('${it['name']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                                    if ((it['modifiers'] as List? ?? []).isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 2),
+                                        child: Text(
+                                          '↳ ${(it['modifiers'] as List).map((m) => (m['qty'] ?? 1) > 1 ? '${m['qty']}× ${m['name']}' : m['name']).join(', ')}',
+                                          style: TextStyle(fontSize: 12, color: subColor),
+                                        ),
+                                      ),
+                                    if ((it['note'] ?? '').toString().trim().isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 2),
+                                        child: Text('↳ ${it['note']}', style: TextStyle(fontSize: 12, color: subColor)),
+                                      ),
+                                    Text('${it['qty']} × ${fmtVnd(it['unitPrice'] ?? 0)}', style: TextStyle(fontSize: 12, color: subColor)),
+                                  ],
+                                ),
+                              ),
+                              Text(fmtVnd((it['unitPrice'] ?? 0) * (it['qty'] ?? 1)), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                            ],
                           ),
                         ),
+                      const Divider(height: 22),
+                      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Tổng tiền hàng'), Text(fmtVnd(subTotal))]),
+                      if (shipFee > 0) Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Phí ship'), Text(fmtVnd(shipFee))]),
+                      if (disc > 0) Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [const Text('Giảm giá', style: TextStyle(color: Colors.red)), Text('-${fmtVnd(disc)}', style: const TextStyle(color: Colors.red))]),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Tổng cộng', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5)),
+                          Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: Color(0xFF2563EB))),
+                        ],
                       ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: isDarkPage ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
                           children: [
-                            const Text('Cửa hàng Hủ Hỉ', style: TextStyle(fontSize: 11.5, color: Colors.grey)),
-                            const Text('HO KINH DOANH HUHI', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
-                            const Text('MB · 9917653391', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                            Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: Color(0xFF2563EB))),
-                            const SizedBox(height: 6),
-                            if (isPaid)
-                              const Text('✓ Đã nhận đủ tiền', style: TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold))
-                            else
-                              FilledButton.icon(
-                                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
-                                onPressed: () async {
-                                  _playMoneyReceived(total);
-                                  await FirebaseFirestore.instance.collection('orders').doc(o['id']).update({'paymentStatus': 'paid'});
-                                  if (ctx.mounted) Navigator.pop(ctx);
-                                },
-                                icon: const Icon(Icons.check_circle, size: 17),
-                                label: const Text('Nhận đủ tiền'),
+                            GestureDetector(
+                              onTap: () => _showQrStickerDialog(total, code),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: Container(
+                                  color: Colors.white,
+                                  padding: const EdgeInsets.all(4),
+                                  child: Image.network(vietQrUrl(total, code), width: 112, height: 112),
+                                ),
                               ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Cửa hàng Hủ Hỉ', style: TextStyle(fontSize: 11.5, color: subColor)),
+                                  const Text('HO KINH DOANH HUHI', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
+                                  const Text('MB · 9917653391', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                                  Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: Color(0xFF2563EB))),
+                                  const SizedBox(height: 8),
+                                  if (isPaid)
+                                    const Text('✓ Đã nhận đủ tiền', style: TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold))
+                                  else
+                                    FilledButton.icon(
+                                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+                                      onPressed: () async {
+                                        _playMoneyReceived(total);
+                                        await FirebaseFirestore.instance.collection('orders').doc(o['id']).update({'paymentStatus': 'paid'});
+                                        if (ctx.mounted) Navigator.pop(ctx);
+                                      },
+                                      icon: const Icon(Icons.check_circle, size: 17),
+                                      label: const Text('Nhận đủ tiền'),
+                                    ),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -1952,9 +1997,9 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -2834,7 +2879,7 @@ class _HomePageState extends State<HomePage> {
                       width: 42,
                       height: 42,
                       decoration: const BoxDecoration(color: Color(0xFFA855F7), shape: BoxShape.circle),
-                      child: const Icon(Icons.savings_outlined, color: Colors.white, size: 22),
+                      child: const Icon(Icons.account_balance_wallet_rounded, color: Colors.white, size: 22),
                     ),
                   ],
                 ),
@@ -3990,6 +4035,35 @@ class _HomePageState extends State<HomePage> {
                                 ),
                               ),
                             ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    ValueListenableBuilder<double>(
+                      valueListenable: kGlassOpacity,
+                      builder: (_, alpha, __) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text('🫧 Độ đục Liquid Glass thanh công cụ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+                              Text('${(alpha * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF2563EB))),
+                            ],
+                          ),
+                          Slider(
+                            value: alpha,
+                            min: 0.02,
+                            max: 0.55,
+                            divisions: 53,
+                            onChanged: (v) => kGlassOpacity.value = v,
+                            onChangeEnd: (v) async {
+                              try {
+                                final prefs = await SharedPreferences.getInstance();
+                                await prefs.setDouble('huhi_glass_opacity', v);
+                              } catch (_) {}
+                            },
+                          ),
                         ],
                       ),
                     ),
