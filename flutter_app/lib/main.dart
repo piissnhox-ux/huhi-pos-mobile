@@ -1164,7 +1164,7 @@ class _HomePageState extends State<HomePage> {
     return ValueListenableBuilder<double>(
       valueListenable: kGlassOpacity,
       builder: (_, glassAlpha, __) {
-        final blurAmt = 0.4 + glassAlpha * 30.0;
+        final blurAmt = 1.2 + glassAlpha * 16.0;
         ImageFilter glassFilter;
         final prog = kLiquidGlassProgram;
         if (prog != null) {
@@ -1176,10 +1176,7 @@ class _HomePageState extends State<HomePage> {
           shader.setFloat(6, glassAlpha);
           shader.setFloat(7, isDark ? 1.0 : 0.0);
           shader.setFloat(8, dpr);
-          glassFilter = ImageFilter.compose(
-            outer: ImageFilter.shader(shader),
-            inner: ImageFilter.blur(sigmaX: blurAmt, sigmaY: blurAmt),
-          );
+          glassFilter = ImageFilter.shader(shader);
         } else {
           glassFilter = ImageFilter.compose(
             outer: ImageFilter.blur(sigmaX: blurAmt, sigmaY: blurAmt),

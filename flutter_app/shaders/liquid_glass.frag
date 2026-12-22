@@ -23,6 +23,32 @@ vec3 sampleTex(vec2 uv) {
     return texture(uTexture, s).rgb;
 }
 
+// Smooth 12-tap circular disk blur (no cross/ghosting artifacts, no ImageFilter.blur coordinate shift)
+vec3 sampleSmoothBlur(vec2 centerPx, vec2 invSize, float radiusPx) {
+    if (radiusPx <= 0.4) {
+        return sampleTex(centerPx * invSize);
+    }
+    vec3 acc = sampleTex(centerPx * invSize) * 0.16;
+    // Inner ring (4 taps at 0.45 * radius)
+    float r1 = radiusPx * 0.45;
+    acc += sampleTex((centerPx + vec2( r1,  0.0)) * invSize) * 0.075;
+    acc += sampleTex((centerPx + vec2(-r1,  0.0)) * invSize) * 0.075;
+    acc += sampleTex((centerPx + vec2( 0.0,  r1)) * invSize) * 0.075;
+    acc += sampleTex((centerPx + vec2( 0.0, -r1)) * invSize) * 0.075;
+    // Outer ring (8 taps at 1.0 * radius)
+    float r2 = radiusPx;
+    float d2 = radiusPx * 0.7071;
+    acc += sampleTex((centerPx + vec2( r2,  0.0)) * invSize) * 0.0675;
+    acc += sampleTex((centerPx + vec2(-r2,  0.0)) * invSize) * 0.0675;
+    acc += sampleTex((centerPx + vec2( 0.0,  r2)) * invSize) * 0.0675;
+    acc += sampleTex((centerPx + vec2( 0.0, -r2)) * invSize) * 0.0675;
+    acc += sampleTex((centerPx + vec2( d2,  d2)) * invSize) * 0.0675;
+    acc += sampleTex((centerPx + vec2(-d2,  d2)) * invSize) * 0.0675;
+    acc += sampleTex((centerPx + vec2( d2, -d2)) * invSize) * 0.0675;
+    acc += sampleTex((centerPx + vec2(-d2, -d2)) * invSize) * 0.0675;
+    return acc;
+}
+
 void main() {
     vec2 safeSize = max(uSize, vec2(2.0));
     vec2 invSize = 1.0 / safeSize;
@@ -45,29 +71,28 @@ void main() {
     vec2 n = normalize(grad + vec2(1e-5));
 
     // 1:1 alignment in the center; ONLY the curved outer bevel refracts!
-    float bevel = min(16.0 * dpr, radius * 0.62);
+    float bevel = min(15.0 * dpr, radius * 0.60);
     float edgeT = clamp(1.0 - distIn / bevel, 0.0, 1.0);
-    float disp = pow(edgeT, 2.2) * (14.0 * dpr);
+    float disp = pow(edgeT, 2.2) * (13.0 * dpr);
 
-    // Single clean sample on the already-Gaussian-blurred backdrop (no 5-tap ghosting!)
-    float rCh = sampleTex((localPx - n * disp * 1.02) * invSize).r;
-    float gCh = sampleTex((localPx - n * disp * 1.00) * invSize).g;
-    float bCh = sampleTex((localPx - n * disp * 0.98) * invSize).b;
-    vec3 col = vec3(rCh, gCh, bCh);
+    // Smooth circular blur scaled by uOpacity (0px at 1% -> ~11px at 45%)
+    float blurPx = max(0.0, (uOpacity - 0.01)) * (24.0 * dpr);
+    vec3 col = sampleSmoothBlur(localPx - n * disp, invSize, blurPx);
 
-    // Vibrancy / saturate(1.35)
+    // Vibrancy / saturate(1.30)
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
-    col = clamp(mix(vec3(lum), col, 1.35), 0.0, 1.0);
+    col = clamp(mix(vec3(lum), col, 1.30), 0.0, 1.0);
 
     // Frosted tint scaled by uOpacity (1%..45%)
     vec3 tintCol = uIsDark > 0.5 ? vec3(0.063, 0.102, 0.180) : vec3(1.0);
-    float tintAmt = uOpacity * (uIsDark > 0.5 ? 0.65 : 0.78);
+    float tintAmt = uOpacity * (uIsDark > 0.5 ? 0.68 : 0.78);
     col = mix(col, tintCol, tintAmt);
 
-    // Crisp Specular Fresnel rim highlight
-    float rim = clamp(1.0 - distIn / (2.6 * dpr), 0.0, 1.0);
+    // Specular Fresnel rim highlight ONLY strictly inside the 2px border (never white-out!)
+    float insideMask = step(sd, 0.0);
+    float rim = clamp(1.0 - distIn / (2.2 * dpr), 0.0, 1.0) * insideMask;
     float lightDir = clamp(dot(n, normalize(vec2(-0.45, -0.89))) * 0.5 + 0.5, 0.0, 1.0);
-    float spec = pow(rim, 1.4) * (0.26 + 0.56 * lightDir);
+    float spec = pow(rim, 1.5) * (0.22 + 0.45 * lightDir);
     col = clamp(col + vec3(spec), 0.0, 1.0);
 
     fragColor = vec4(col, 1.0);
