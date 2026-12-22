@@ -23,18 +23,6 @@ vec3 sampleTex(vec2 uv) {
     return texture(uTexture, s).rgb;
 }
 
-vec3 sampleBlurred(vec2 basePx, vec2 invSize, float blurPx) {
-    if (blurPx <= 0.35) {
-        return sampleTex(basePx * invSize);
-    }
-    vec3 sum = sampleTex(basePx * invSize) * 0.28;
-    sum += sampleTex((basePx + vec2( blurPx,  0.0)) * invSize) * 0.18;
-    sum += sampleTex((basePx + vec2(-blurPx,  0.0)) * invSize) * 0.18;
-    sum += sampleTex((basePx + vec2( 0.0,  blurPx)) * invSize) * 0.18;
-    sum += sampleTex((basePx + vec2( 0.0, -blurPx)) * invSize) * 0.18;
-    return sum;
-}
-
 void main() {
     vec2 safeSize = max(uSize, vec2(2.0));
     vec2 invSize = 1.0 / safeSize;
@@ -61,17 +49,15 @@ void main() {
     float edgeT = clamp(1.0 - distIn / bevel, 0.0, 1.0);
     float disp = pow(edgeT, 2.2) * (14.0 * dpr);
 
-    float blurPx = uOpacity * (8.0 * dpr);
-
-    // Clean optical refraction at curved glass rim (subtle 2% dispersion, no rainbow fringes)
-    float rCh = sampleBlurred(localPx - n * disp * 1.02, invSize, blurPx).r;
-    float gCh = sampleBlurred(localPx - n * disp * 1.00, invSize, blurPx).g;
-    float bCh = sampleBlurred(localPx - n * disp * 0.98, invSize, blurPx).b;
+    // Single clean sample on the already-Gaussian-blurred backdrop (no 5-tap ghosting!)
+    float rCh = sampleTex((localPx - n * disp * 1.02) * invSize).r;
+    float gCh = sampleTex((localPx - n * disp * 1.00) * invSize).g;
+    float bCh = sampleTex((localPx - n * disp * 0.98) * invSize).b;
     vec3 col = vec3(rCh, gCh, bCh);
 
-    // Vibrancy / saturate(1.38)
+    // Vibrancy / saturate(1.35)
     float lum = dot(col, vec3(0.299, 0.587, 0.114));
-    col = clamp(mix(vec3(lum), col, 1.38), 0.0, 1.0);
+    col = clamp(mix(vec3(lum), col, 1.35), 0.0, 1.0);
 
     // Frosted tint scaled by uOpacity (1%..45%)
     vec3 tintCol = uIsDark > 0.5 ? vec3(0.063, 0.102, 0.180) : vec3(1.0);
