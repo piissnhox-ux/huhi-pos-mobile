@@ -28,7 +28,7 @@ const List<String> kStaffEmails = [
 
 final FlutterLocalNotificationsPlugin kNotif = FlutterLocalNotificationsPlugin();
 final ValueNotifier<ThemeMode> kThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
-final ValueNotifier<double> kGlassOpacity = ValueNotifier<double>(0.10);
+final ValueNotifier<double> kGlassOpacity = ValueNotifier<double>(0.04);
 
 FirebaseOptions get _firebaseOptions {
   if (defaultTargetPlatform == TargetPlatform.iOS) {
@@ -60,7 +60,7 @@ Future<void> main() async {
     else if (savedTheme == 'dark') kThemeMode.value = ThemeMode.dark;
     else if (savedTheme == 'system') kThemeMode.value = ThemeMode.system;
     final savedOpacity = prefs.getDouble('huhi_glass_opacity');
-    if (savedOpacity != null) kGlassOpacity.value = savedOpacity.clamp(0.02, 0.55);
+    if (savedOpacity != null) kGlassOpacity.value = savedOpacity.clamp(0.01, 0.45);
   } catch (_) {}
   String? initError;
   try {
@@ -1130,7 +1130,14 @@ class _HomePageState extends State<HomePage> {
     return ValueListenableBuilder<double>(
       valueListenable: kGlassOpacity,
       builder: (_, glassAlpha, __) {
-        final blurAmt = 3.0 + glassAlpha * 28.0;
+        final blurAmt = 1.2 + glassAlpha * 16.0;
+        final glassFilter = ImageFilter.compose(
+          outer: ImageFilter.blur(sigmaX: blurAmt, sigmaY: blurAmt),
+          inner: ImageFilter.matrix(
+            Matrix4.diagonal3Values(1.06, 1.06, 1.0).storage,
+            filterQuality: FilterQuality.medium,
+          ),
+        );
         return Padding(
           padding: EdgeInsets.fromLTRB(10, 0, 10, sysBottom > 0 ? (sysBottom * 0.45).clamp(6.0, 16.0) : 8),
           child: SizedBox(
@@ -1142,7 +1149,7 @@ class _HomePageState extends State<HomePage> {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(999),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: blurAmt, sigmaY: blurAmt),
+                    filter: glassFilter,
                     child: Container(
                       height: 60,
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
@@ -4052,10 +4059,10 @@ class _HomePageState extends State<HomePage> {
                             ],
                           ),
                           Slider(
-                            value: alpha,
-                            min: 0.02,
-                            max: 0.55,
-                            divisions: 53,
+                            value: alpha.clamp(0.01, 0.45),
+                            min: 0.01,
+                            max: 0.45,
+                            divisions: 44,
                             onChanged: (v) => kGlassOpacity.value = v,
                             onChangeEnd: (v) async {
                               try {
