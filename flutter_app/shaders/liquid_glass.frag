@@ -63,10 +63,10 @@ void main() {
 
     float blurPx = uOpacity * (8.0 * dpr);
 
-    // Chromatic dispersion at curved glass rim
-    float rCh = sampleBlurred(localPx - n * disp * 1.15, invSize, blurPx).r;
+    // Clean optical refraction at curved glass rim (subtle 2% dispersion, no rainbow fringes)
+    float rCh = sampleBlurred(localPx - n * disp * 1.02, invSize, blurPx).r;
     float gCh = sampleBlurred(localPx - n * disp * 1.00, invSize, blurPx).g;
-    float bCh = sampleBlurred(localPx - n * disp * 0.85, invSize, blurPx).b;
+    float bCh = sampleBlurred(localPx - n * disp * 0.98, invSize, blurPx).b;
     vec3 col = vec3(rCh, gCh, bCh);
 
     // Vibrancy / saturate(1.38)
