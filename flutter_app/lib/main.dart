@@ -29,6 +29,7 @@ const List<String> kStaffEmails = [
 final FlutterLocalNotificationsPlugin kNotif = FlutterLocalNotificationsPlugin();
 final ValueNotifier<ThemeMode> kThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
 final ValueNotifier<double> kGlassOpacity = ValueNotifier<double>(0.04);
+FragmentProgram? kLiquidGlassProgram;
 
 FirebaseOptions get _firebaseOptions {
   if (defaultTargetPlatform == TargetPlatform.iOS) {
@@ -61,6 +62,11 @@ Future<void> main() async {
     else if (savedTheme == 'system') kThemeMode.value = ThemeMode.system;
     final savedOpacity = prefs.getDouble('huhi_glass_opacity');
     if (savedOpacity != null) kGlassOpacity.value = savedOpacity.clamp(0.01, 0.45);
+  } catch (_) {}
+  try {
+    if (ImageFilter.isShaderFilterSupported) {
+      kLiquidGlassProgram = await FragmentProgram.fromAsset('shaders/liquid_glass.frag');
+    }
   } catch (_) {}
   String? initError;
   try {
@@ -1131,13 +1137,22 @@ class _HomePageState extends State<HomePage> {
       valueListenable: kGlassOpacity,
       builder: (_, glassAlpha, __) {
         final blurAmt = 1.2 + glassAlpha * 16.0;
-        final glassFilter = ImageFilter.compose(
-          outer: ImageFilter.blur(sigmaX: blurAmt, sigmaY: blurAmt),
-          inner: ImageFilter.matrix(
-            Matrix4.diagonal3Values(1.06, 1.06, 1.0).storage,
-            filterQuality: FilterQuality.medium,
-          ),
-        );
+        ImageFilter glassFilter;
+        final prog = kLiquidGlassProgram;
+        if (prog != null) {
+          final shader = prog.fragmentShader();
+          shader.setFloat(2, glassAlpha);
+          shader.setFloat(3, isDark ? 1.0 : 0.0);
+          glassFilter = ImageFilter.shader(shader);
+        } else {
+          glassFilter = ImageFilter.compose(
+            outer: ImageFilter.blur(sigmaX: blurAmt, sigmaY: blurAmt),
+            inner: ImageFilter.matrix(
+              Matrix4.diagonal3Values(1.06, 1.06, 1.0).storage,
+              filterQuality: FilterQuality.medium,
+            ),
+          );
+        }
         return Padding(
           padding: EdgeInsets.fromLTRB(10, 0, 10, sysBottom > 0 ? (sysBottom * 0.45).clamp(6.0, 16.0) : 8),
           child: SizedBox(
@@ -1146,28 +1161,29 @@ class _HomePageState extends State<HomePage> {
               alignment: Alignment.bottomCenter,
               clipBehavior: Clip.none,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: BackdropFilter(
-                    filter: glassFilter,
-                    child: Container(
-                      height: 60,
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(999),
-                        color: Colors.white.withOpacity(glassAlpha),
-                        border: Border.all(
-                          color: isDark ? Colors.white.withOpacity(0.28) : Colors.white.withOpacity(0.78),
-                          width: 1.2,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(isDark ? 0.50 : 0.14),
-                            blurRadius: 24,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
+                Container(
+                  height: 60,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(isDark ? 0.52 : 0.18),
+                        blurRadius: 28,
+                        offset: const Offset(0, 10),
                       ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: BackdropFilter(
+                      filter: glassFilter,
+                      child: Container(
+                        height: 60,
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(999),
+                          color: prog != null ? Colors.transparent : Colors.white.withOpacity(glassAlpha),
+                        ),
                   child: Row(
                     children: items.map((it) {
                       final (icon, label, idx) = it;
@@ -1209,6 +1225,7 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
+          ),
             Positioned(
               top: 0,
               child: GestureDetector(
