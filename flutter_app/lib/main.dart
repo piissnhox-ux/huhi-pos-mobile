@@ -142,8 +142,8 @@ class HuhiBepApp extends StatelessWidget {
       scaffoldBackgroundColor: isDark ? const Color(0xFF040B14) : const Color(0xFFFFFBEB),
       cardTheme: CardThemeData(
         color: cardCol,
-        elevation: 6,
-        shadowColor: Colors.black.withOpacity(isDark ? 0.45 : 0.10),
+        elevation: 14,
+        shadowColor: Colors.black.withOpacity(isDark ? 0.72 : 0.28),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide.none),
       ),
       dialogTheme: DialogThemeData(
@@ -455,6 +455,8 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  final GlobalKey _dockKey = GlobalKey();
+  Rect? _dockRectPx;
   int _tabIndex = 1; // Default to Đơn hàng (KDS)
   bool _soundOn = true;
 
@@ -1133,6 +1135,31 @@ class _HomePageState extends State<HomePage> {
       (Icons.grid_view_rounded, 'Nhiều hơn', 4),
     ];
     final sysBottom = MediaQuery.of(context).padding.bottom;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final screenSize = MediaQuery.sizeOf(context);
+    final bottomPad = sysBottom > 0 ? (sysBottom * 0.45).clamp(6.0, 16.0) : 8.0;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _dockKey.currentContext;
+      if (ctx == null) return;
+      final box = ctx.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final pos = box.localToGlobal(Offset.zero);
+      final rectPx = Rect.fromLTWH(pos.dx * dpr, pos.dy * dpr, box.size.width * dpr, box.size.height * dpr);
+      if (_dockRectPx == null ||
+          (_dockRectPx!.left - rectPx.left).abs() > 1.0 ||
+          (_dockRectPx!.top - rectPx.top).abs() > 1.0 ||
+          (_dockRectPx!.width - rectPx.width).abs() > 1.0 ||
+          (_dockRectPx!.height - rectPx.height).abs() > 1.0) {
+        if (mounted) setState(() => _dockRectPx = rectPx);
+      }
+    });
+    final fallbackRectPx = Rect.fromLTWH(
+      10 * dpr,
+      (screenSize.height - bottomPad - 58) * dpr,
+      (screenSize.width - 20) * dpr,
+      58 * dpr,
+    );
+    final dockRectPx = _dockRectPx ?? fallbackRectPx;
     return ValueListenableBuilder<double>(
       valueListenable: kGlassOpacity,
       builder: (_, glassAlpha, __) {
@@ -1141,8 +1168,13 @@ class _HomePageState extends State<HomePage> {
         final prog = kLiquidGlassProgram;
         if (prog != null) {
           final shader = prog.fragmentShader();
-          shader.setFloat(2, glassAlpha);
-          shader.setFloat(3, isDark ? 1.0 : 0.0);
+          shader.setFloat(2, dockRectPx.left);
+          shader.setFloat(3, dockRectPx.top);
+          shader.setFloat(4, dockRectPx.width);
+          shader.setFloat(5, dockRectPx.height);
+          shader.setFloat(6, glassAlpha);
+          shader.setFloat(7, isDark ? 1.0 : 0.0);
+          shader.setFloat(8, dpr);
           glassFilter = ImageFilter.shader(shader);
         } else {
           glassFilter = ImageFilter.compose(
@@ -1154,40 +1186,62 @@ class _HomePageState extends State<HomePage> {
           );
         }
         return Padding(
-          padding: EdgeInsets.fromLTRB(10, 0, 10, sysBottom > 0 ? (sysBottom * 0.45).clamp(6.0, 16.0) : 8),
-          child: SizedBox(
-            height: 74,
-            child: Stack(
-              alignment: Alignment.bottomCenter,
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  height: 60,
+          padding: EdgeInsets.fromLTRB(10, 0, 10, bottomPad),
+          child: Container(
+            key: _dockKey,
+            height: 58,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(isDark ? 0.56 : 0.22),
+                  blurRadius: 28,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: BackdropFilter(
+                filter: glassFilter,
+                child: Container(
+                  height: 58,
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(999),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(isDark ? 0.52 : 0.18),
-                        blurRadius: 28,
-                        offset: const Offset(0, 10),
-                      ),
-                    ],
+                    color: prog != null ? Colors.transparent : Colors.white.withOpacity(glassAlpha),
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: BackdropFilter(
-                      filter: glassFilter,
-                      child: Container(
-                        height: 60,
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(999),
-                          color: prog != null ? Colors.transparent : Colors.white.withOpacity(glassAlpha),
-                        ),
                   child: Row(
                     children: items.map((it) {
                       final (icon, label, idx) = it;
-                      if (idx == 2) return const SizedBox(width: 66);
+                      if (idx == 2) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: GestureDetector(
+                            onTap: () => setState(() => _tabIndex = 2),
+                            child: Container(
+                              width: 46,
+                              height: 46,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [Color(0xFF38BDF8), Color(0xFF2563EB), Color(0xFF1D4ED8)],
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFF2563EB).withOpacity(0.45),
+                                    blurRadius: 14,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(Icons.add_rounded, color: Colors.white, size: 25),
+                            ),
+                          ),
+                        );
+                      }
                       final active = _tabIndex == idx;
                       final fg = active ? Colors.white : (isDark ? const Color(0xFFE2E8F0) : const Color(0xFF1E293B));
                       return Expanded(
@@ -1195,7 +1249,7 @@ class _HomePageState extends State<HomePage> {
                           onTap: () => setState(() => _tabIndex = idx),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 180),
-                            height: 48,
+                            height: 46,
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(999),
                               gradient: active
@@ -1226,56 +1280,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ),
-            Positioned(
-              top: 0,
-              child: GestureDetector(
-                onTap: () => setState(() => _tabIndex = 2),
-                child: ClipOval(
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                    child: Container(
-                      width: 62,
-                      height: 62,
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: isDark ? Colors.white.withOpacity(0.12) : Colors.white.withOpacity(0.34),
-                        border: Border.all(
-                          color: isDark ? Colors.white.withOpacity(0.32) : Colors.white.withOpacity(0.88),
-                          width: 1.3,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: (isDark ? Colors.black : const Color(0xFF2563EB)).withOpacity(0.28),
-                            blurRadius: 20,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFF38BDF8), Color(0xFF2563EB), Color(0xFF1E3A8A)],
-                          ),
-                          border: Border.all(color: Colors.white.withOpacity(0.55), width: 1),
-                          boxShadow: [
-                            BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.45), blurRadius: 14, offset: const Offset(0, 5)),
-                          ],
-                        ),
-                        child: const Icon(Icons.add_rounded, color: Colors.white, size: 26),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+        );
       },
     );
   }
@@ -1684,8 +1689,8 @@ class _HomePageState extends State<HomePage> {
     final isDarkCard = Theme.of(context).brightness == Brightness.dark;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      elevation: 6,
-      shadowColor: Colors.black.withOpacity(isDarkCard ? 0.45 : 0.10),
+      elevation: 14,
+      shadowColor: Colors.black.withOpacity(isDarkCard ? 0.72 : 0.28),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
         side: BorderSide.none,
