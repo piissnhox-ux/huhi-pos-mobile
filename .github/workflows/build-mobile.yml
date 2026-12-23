@@ -351,6 +351,11 @@ jobs:
                       "CFBundleTypeRole": "Editor",
                       "CFBundleURLSchemes": [rev_id],
                   })
+              if not any("huhipos" in ut.get("CFBundleURLSchemes", []) for ut in url_types if isinstance(ut, dict)):
+                  url_types.append({
+                      "CFBundleTypeRole": "Editor",
+                      "CFBundleURLSchemes": ["huhipos"],
+                  })
               pl["CFBundleURLTypes"] = url_types
               with ip.open("wb") as f:
                   plistlib.dump(pl, f)
