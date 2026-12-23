@@ -4054,6 +4054,33 @@ class _HomePageState extends State<HomePage> {
                     ],
                   ),
                   const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFF3B82F6)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('🌐 Order Online (Cố định)', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13.5, color: Color(0xFF1D4ED8))),
+                              Text('https://huhi-pos.web.app/', style: TextStyle(fontSize: 11, color: Color(0xFF475569))),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Xem / In QR Online',
+                          icon: const Icon(Icons.qr_code_2_rounded, color: Color(0xFF2563EB)),
+                          onPressed: _showOnlineQrDialog,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   if (_shopTables.isEmpty)
                     const Text('Chưa có bàn nào. Bấm "Thêm bàn" để tạo mã QR dán bàn.', style: TextStyle(fontSize: 12.5, color: Colors.grey))
                   else
@@ -4174,6 +4201,40 @@ class _HomePageState extends State<HomePage> {
             },
             child: const Text('Lưu'),
           ),
+        ],
+      ),
+    );
+  }
+
+  void _showOnlineQrDialog() {
+    const url = 'https://huhi-pos.web.app/';
+    final qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=420x420&data=${Uri.encodeComponent(url)}';
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        contentPadding: const EdgeInsets.all(20),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('HUHI BẾP · ĐẶT MÓN ONLINE', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.grey)),
+            const SizedBox(height: 4),
+            const Text('🌐 ORDER ONLINE', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF2563EB))),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFF2563EB), width: 2),
+              ),
+              child: Image.network(qrUrl, width: 220, height: 220),
+            ),
+            const SizedBox(height: 10),
+            const SelectableText(url, style: TextStyle(fontSize: 11.5, color: Colors.grey), textAlign: TextAlign.center),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng')),
         ],
       ),
     );
