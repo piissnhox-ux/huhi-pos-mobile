@@ -511,6 +511,7 @@ class _HomePageState extends State<HomePage> {
   final TextEditingController _posSearchCtrl = TextEditingController();
   final List<CartLine> _posCart = [];
   String _posPayMethod = 'cash';
+  String _posTableName = '';
   int _posShippingFee = 0;
   int _posDiscount = 0;
   String _posOrderNote = '';
@@ -1865,6 +1866,7 @@ class _HomePageState extends State<HomePage> {
                           ));
                         }
                         _posCustCtrl.text = o['customerName']?.toString() ?? '';
+                        _posTableName = (o['tableName'] ?? '').toString();
                         _posPayMethod = o['paymentMethod']?.toString() ?? 'cash';
                         _posShippingFee = shipFee;
                         _posDiscount = disc;
@@ -2349,6 +2351,38 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ),
                   const SizedBox(height: 6),
+                  if (_shopTables.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: SizedBox(
+                        height: 32,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: ChoiceChip(
+                                label: const Text('Tại quầy', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                selected: _posTableName.isEmpty,
+                                visualDensity: VisualDensity.compact,
+                                onSelected: (_) => setState(() => _posTableName = ''),
+                              ),
+                            ),
+                            for (final t in _shopTables)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: ChoiceChip(
+                                  label: Text('#$t', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: _posTableName == t ? Colors.white : const Color(0xFFD97706))),
+                                  selected: _posTableName == t,
+                                  selectedColor: const Color(0xFFF59E0B),
+                                  visualDensity: VisualDensity.compact,
+                                  onSelected: (_) => setState(() => _posTableName = t),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
                   Row(
                     children: [
                       Expanded(
@@ -2520,7 +2554,9 @@ class _HomePageState extends State<HomePage> {
           'shippingFee': _posShippingFee,
           'discount': _posDiscount,
           'totalAmount': total,
-          'customerName': _posCustCtrl.text.trim().isEmpty ? (_editingOrder!['customerName'] ?? 'Khách lẻ') : _posCustCtrl.text.trim(),
+          'customerName': _posCustCtrl.text.trim().isEmpty ? (_editingOrder!['customerName'] ?? (_posTableName.isNotEmpty ? '#$_posTableName' : 'Khách lẻ')) : _posCustCtrl.text.trim(),
+          'tableName': _posTableName,
+          'deliveryType': _posTableName.isNotEmpty ? 'dinein' : (_editingOrder!['deliveryType'] ?? 'pickup'),
           'paymentMethod': _posPayMethod,
           'note': _posOrderNote.trim(),
         };
@@ -2535,6 +2571,7 @@ class _HomePageState extends State<HomePage> {
           _posDateOffset = 0;
           _posCart.clear();
           _posCustCtrl.clear();
+          _posTableName = '';
           _posShippingFee = 0;
           _posDiscount = 0;
           _posOrderNote = '';
@@ -2554,7 +2591,9 @@ class _HomePageState extends State<HomePage> {
         'shippingFee': _posShippingFee,
         'discount': _posDiscount,
         'totalAmount': total,
-        'customerName': _posCustCtrl.text.trim().isEmpty ? 'Khách tại quầy' : _posCustCtrl.text.trim(),
+        'customerName': _posCustCtrl.text.trim().isEmpty ? (_posTableName.isNotEmpty ? '#$_posTableName' : 'Khách tại quầy') : _posCustCtrl.text.trim(),
+        'tableName': _posTableName,
+        'deliveryType': _posTableName.isNotEmpty ? 'dinein' : 'pickup',
         'note': _posOrderNote.trim(),
         'dayKey': targetDayKey,
         'createdAt': targetCreatedAt,
@@ -2564,6 +2603,7 @@ class _HomePageState extends State<HomePage> {
         _posDateOffset = 0;
         _posCart.clear();
         _posCustCtrl.clear();
+        _posTableName = '';
         _posShippingFee = 0;
         _posDiscount = 0;
         _posOrderNote = '';
