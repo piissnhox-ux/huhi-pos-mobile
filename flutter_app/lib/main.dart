@@ -460,6 +460,10 @@ class _HomePageState extends State<HomePage> {
   Rect? _dockRectPx;
   int _tabIndex = 1; // Default to Đơn hàng (KDS)
   bool _soundOn = true;
+  static const _deepLinkChannel = MethodChannel('com.huhi.bep/deeplink');
+  final ScrollController _kdsScrollCtrl = ScrollController();
+  String? _focusedOrderCode;
+  Timer? _focusTimer;
 
   final AudioPlayer _player = AudioPlayer();
   final FlutterTts _tts = FlutterTts();
@@ -533,6 +537,45 @@ class _HomePageState extends State<HomePage> {
     _listenFirestore();
     _startAndroidKeepAlive();
     _initPushNotifications();
+    _initDeepLinkHandler();
+  }
+
+  Future<void> _initDeepLinkHandler() async {
+    _deepLinkChannel.setMethodCallHandler((call) async {
+      if (call.method == 'onDeepLink') {
+        _handleDeepLink(call.arguments?.toString());
+      }
+    });
+    try {
+      final pending = await _deepLinkChannel.invokeMethod<String>('getPendingDeepLink');
+      _handleDeepLink(pending);
+    } catch (_) {}
+  }
+
+  void _handleDeepLink(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return;
+    final uri = Uri.tryParse(raw.trim());
+    if (uri == null || uri.scheme.toLowerCase() != 'huhipos') return;
+    final code = uri.queryParameters['code']?.trim();
+    _focusTimer?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _tabIndex = 1;
+      _kdsPeriod = 'today';
+      _kdsPayFilter = 'all';
+      _kdsSourceFilter = 'all';
+      _focusedOrderCode = (code != null && code.isNotEmpty) ? code : null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_kdsScrollCtrl.hasClients) {
+        _kdsScrollCtrl.animateTo(0, duration: const Duration(milliseconds: 260), curve: Curves.easeOut);
+      }
+    });
+    if (code != null && code.isNotEmpty) {
+      _focusTimer = Timer(const Duration(seconds: 3), () {
+        if (mounted) setState(() => _focusedOrderCode = null);
+      });
+    }
   }
 
   Future<void> _initPushNotifications() async {
@@ -932,6 +975,8 @@ class _HomePageState extends State<HomePage> {
     _subTables?.cancel();
     _subStaff?.cancel();
     _syncTimer?.cancel();
+    _focusTimer?.cancel();
+    _kdsScrollCtrl.dispose();
     _player.dispose();
     _tts.stop();
     _posCustCtrl.dispose();
@@ -1561,6 +1606,13 @@ class _HomePageState extends State<HomePage> {
       if (_kdsPayFilter == 'cancelled') return o['status'] == 'cancelled';
       return true;
     }).toList();
+    if (_focusedOrderCode != null && _focusedOrderCode!.isNotEmpty) {
+      final idx = filtered.indexWhere((o) => (o['orderCode']?.toString() ?? '') == _focusedOrderCode);
+      if (idx > 0) {
+        final targetOrder = filtered.removeAt(idx);
+        filtered.insert(0, targetOrder);
+      }
+    }
 
     final valid = source.where((o) => o['status'] != 'cancelled' && (_kdsSourceFilter == 'all' || (o['source'] ?? 'pos') == _kdsSourceFilter)).toList();
     final revSum = valid.fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
@@ -1642,6 +1694,7 @@ class _HomePageState extends State<HomePage> {
         ),
         Expanded(
           child: ListView(
+            controller: _kdsScrollCtrl,
             padding: const EdgeInsets.fromLTRB(12, 2, 12, 100),
             children: [
               Card(
@@ -1699,13 +1752,17 @@ class _HomePageState extends State<HomePage> {
     final disc = (o['discount'] as num? ?? 0).toInt();
 
     final isDarkCard = Theme.of(context).brightness == Brightness.dark;
+    final isFocused = _focusedOrderCode != null && (o['orderCode']?.toString() ?? '') == _focusedOrderCode;
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      elevation: 14,
-      shadowColor: Colors.black.withOpacity(isDarkCard ? 0.72 : 0.28),
+      elevation: isFocused ? 20 : 14,
+      color: isFocused ? (isDarkCard ? const Color(0xFF3B2E12) : const Color(0xFFFEF3C7)) : null,
+      shadowColor: isFocused
+          ? const Color(0xFFF59E0B).withOpacity(0.55)
+          : Colors.black.withOpacity(isDarkCard ? 0.72 : 0.28),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: BorderSide.none,
+        side: isFocused ? const BorderSide(color: Color(0xFFF59E0B), width: 2.8) : BorderSide.none,
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
@@ -2806,6 +2863,7 @@ class _HomePageState extends State<HomePage> {
         ),
         Expanded(
           child: ListView(
+            controller: _kdsScrollCtrl,
             padding: const EdgeInsets.fromLTRB(12, 2, 12, 100),
             children: [
               Card(

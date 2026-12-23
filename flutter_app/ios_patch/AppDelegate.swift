@@ -4,6 +4,8 @@ import UIKit
 @main
 @objc class AppDelegate: FlutterAppDelegate {
   private var receiptChannel: FlutterMethodChannel?
+  private var deepLinkChannel: FlutterMethodChannel?
+  private var pendingDeepLink: String?
 
   override func application(
     _ application: UIApplication,
@@ -11,7 +13,23 @@ import UIKit
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
 
+    if let url = launchOptions?[.url] as? URL, url.scheme?.lowercased() == "huhipos" {
+      self.pendingDeepLink = url.absoluteString
+    }
+
     if let controller = window?.rootViewController as? FlutterViewController {
+      let dlChannel = FlutterMethodChannel(name: "com.huhi.bep/deeplink", binaryMessenger: controller.binaryMessenger)
+      self.deepLinkChannel = dlChannel
+      dlChannel.setMethodCallHandler { [weak self] call, result in
+        if call.method == "getPendingDeepLink" {
+          let link = self?.pendingDeepLink
+          self?.pendingDeepLink = nil
+          result(link)
+        } else {
+          result(FlutterMethodNotImplemented)
+        }
+      }
+
       let channel = FlutterMethodChannel(name: "com.huhi.bep/receipt", binaryMessenger: controller.binaryMessenger)
       self.receiptChannel = channel
 
@@ -54,6 +72,11 @@ import UIKit
     options: [UIApplication.OpenURLOptionsKey: Any] = [:]
   ) -> Bool {
     if url.scheme?.lowercased() == "huhipos" {
+      let raw = url.absoluteString
+      self.pendingDeepLink = raw
+      DispatchQueue.main.async { [weak self] in
+        self?.deepLinkChannel?.invokeMethod("onDeepLink", arguments: raw)
+      }
       return true
     }
     return super.application(app, open: url, options: options)
