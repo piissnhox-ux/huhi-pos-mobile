@@ -357,6 +357,7 @@ jobs:
                       "CFBundleURLSchemes": ["huhipos"],
                   })
               pl["CFBundleURLTypes"] = url_types
+              pl["FlutterDeepLinkingEnabled"] = False
               with ip.open("wb") as f:
                   plistlib.dump(pl, f)
 
