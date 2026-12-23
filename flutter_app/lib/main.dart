@@ -460,6 +460,10 @@ class _HomePageState extends State<HomePage> {
   Rect? _dockRectPx;
   int _tabIndex = 1; // Default to Đơn hàng (KDS)
   bool _soundOn = true;
+  bool _orderNotifOn = true;
+  bool _bankNotifOn = true;
+  Map<String, dynamic>? _popupBankEvent;
+  Timer? _bankPopupTimer;
   static const _deepLinkChannel = MethodChannel('com.huhi.bep/deeplink');
   final ScrollController _kdsScrollCtrl = ScrollController();
   String? _focusedOrderCode;
@@ -534,11 +538,50 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    _loadNotifPrefs();
     _initTts();
     _listenFirestore();
     _startAndroidKeepAlive();
     _initPushNotifications();
     _initDeepLinkHandler();
+  }
+
+  Future<void> _loadNotifPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        _orderNotifOn = prefs.getBool('huhi_order_notif') ?? true;
+        _bankNotifOn = prefs.getBool('huhi_bank_notif') ?? true;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _setOrderNotif(bool v) async {
+    setState(() => _orderNotifOn = v);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('huhi_order_notif', v);
+    } catch (_) {}
+  }
+
+  Future<void> _setBankNotif(bool v) async {
+    setState(() {
+      _bankNotifOn = v;
+      if (!v) {
+        _bankPopupTimer?.cancel();
+        _popupBankEvent = null;
+      }
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('huhi_bank_notif', v);
+    } catch (_) {}
+  }
+
+  void _closeBankPopup() {
+    _bankPopupTimer?.cancel();
+    if (mounted) setState(() => _popupBankEvent = null);
   }
 
   Future<void> _initDeepLinkHandler() async {
@@ -739,14 +782,16 @@ class _HomePageState extends State<HomePage> {
       });
     }
     if (ringNew) {
-      _playAsset('co-don.wav');
-      if (newTitle != null) _showLocalNotif(newTitle, newBody ?? '');
+      if (_orderNotifOn) {
+        _playAsset('co-don.wav');
+        if (newTitle != null) _showLocalNotif(newTitle, newBody ?? '');
+      }
     } else if (ringCancel) {
-      _playAsset('huy-don.wav');
+      if (_orderNotifOn) _playAsset('huy-don.wav');
     } else if (ringEdit) {
-      _playAsset('doi-mon.wav');
+      if (_orderNotifOn) _playAsset('doi-mon.wav');
     } else if (paidAmount > 0) {
-      _playMoneyReceived(paidAmount);
+      if (_bankNotifOn) _playMoneyReceived(paidAmount);
     }
   }
 
@@ -824,7 +869,14 @@ class _HomePageState extends State<HomePage> {
           _bankEvents = unreadEvs;
         });
       }
-      if (newAmt > 0) {
+      if (newAmt > 0 && _bankNotifOn) {
+        if (unreadEvs.isNotEmpty && mounted) {
+          _bankPopupTimer?.cancel();
+          setState(() => _popupBankEvent = unreadEvs.first);
+          _bankPopupTimer = Timer(const Duration(seconds: 5), () {
+            if (mounted) setState(() => _popupBankEvent = null);
+          });
+        }
         _playMoneyReceived(newAmt);
         _showLocalNotif('MB Bank +${fmtVnd(newAmt)}', newContent ?? '');
       }
@@ -984,6 +1036,7 @@ class _HomePageState extends State<HomePage> {
     _subStaff?.cancel();
     _syncTimer?.cancel();
     _focusTimer?.cancel();
+    _bankPopupTimer?.cancel();
     _kdsScrollCtrl.dispose();
     _player.dispose();
     _tts.stop();
@@ -1169,7 +1222,6 @@ class _HomePageState extends State<HomePage> {
             bottom: false,
             child: Column(
               children: [
-                if (_bankEvents.isNotEmpty) _buildBankBanner(_bankEvents.first),
                 Expanded(
                   child: IndexedStack(
                     index: _tabIndex,
@@ -1185,6 +1237,13 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
           ),
+          if (_popupBankEvent != null)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 8,
+              left: 12,
+              right: 12,
+              child: _buildBankPopup(_popupBankEvent!),
+            ),
         ],
       ),
       bottomNavigationBar: _buildLiquidGlassNav(isDark),
@@ -1350,47 +1409,64 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildBankBanner(Map<String, dynamic> ev) {
+  Widget _buildBankPopup(Map<String, dynamic> ev) {
     final amt = (ev['amount'] as num? ?? 0).toInt();
     final candidate = _orders.cast<Map<String, dynamic>?>().firstWhere(
           (o) => o!['paymentMethod'] == 'vietqr' && o['paymentStatus'] != 'paid' && o['totalAmount'] == amt && o['status'] != 'cancelled',
           orElse: () => null,
         );
-    return Container(
-      width: double.infinity,
-      color: const Color(0xFFDCFCE7),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 6,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('💰 MB Bank vừa nhận +${fmtVnd(amt)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF166534))),
-              Text('ND: ${ev['content'] ?? ''}', style: const TextStyle(fontSize: 12, color: Color(0xFF14532D))),
-            ],
+    return Dismissible(
+      key: ValueKey('bank_popup_${ev['id']}'),
+      direction: DismissDirection.horizontal,
+      onDismissed: (_) => _closeBankPopup(),
+      child: Material(
+        elevation: 14,
+        borderRadius: BorderRadius.circular(18),
+        color: const Color(0xFFDCFCE7),
+        shadowColor: const Color(0xFF16A34A).withOpacity(0.35),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFF86EFAC), width: 1.4),
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
+          child: Row(
             children: [
-              if (candidate != null)
-                FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF16A34A)),
-                  onPressed: () async {
-                    final ordId = candidate['id'] as String;
-                    await FirebaseFirestore.instance.collection('orders').doc(ordId).update({'paymentStatus': 'paid'});
-                    await _dismissAllBankEvents();
-                  },
-                  child: Text('Gắn #${candidate['orderCode']}'),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('💰 MB Bank vừa nhận +${fmtVnd(amt)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: Color(0xFF166534))),
+                    const SizedBox(height: 2),
+                    Text('ND: ${ev['content'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xFF14532D))),
+                    if (candidate != null) ...[
+                      const SizedBox(height: 6),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF16A34A),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () async {
+                          final ordId = candidate['id'] as String;
+                          await FirebaseFirestore.instance.collection('orders').doc(ordId).update({'paymentStatus': 'paid'});
+                          _closeBankPopup();
+                          await _dismissAllBankEvents();
+                        },
+                        child: Text('Gắn #${candidate['orderCode']}'),
+                      ),
+                    ],
+                  ],
                 ),
-              const SizedBox(width: 6),
-              OutlinedButton(onPressed: _dismissAllBankEvents, child: const Text('Đã xem')),
+              ),
+              IconButton(
+                tooltip: 'Đóng',
+                icon: const Icon(Icons.close, size: 20, color: Color(0xFF166534)),
+                onPressed: _closeBankPopup,
+              ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1428,6 +1504,35 @@ class _HomePageState extends State<HomePage> {
                         ],
                       ),
                     ],
+                  ),
+                ),
+                StatefulBuilder(
+                  builder: (_, setSheet) => Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                    child: Column(
+                      children: [
+                        SwitchListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                          title: const Text('🔔 Thông báo đơn hàng', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                          value: _orderNotifOn,
+                          onChanged: (v) async {
+                            await _setOrderNotif(v);
+                            setSheet(() {});
+                          },
+                        ),
+                        SwitchListTile(
+                          dense: true,
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                          title: const Text('💰 Thông báo chuyển tiền', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+                          value: _bankNotifOn,
+                          onChanged: (v) async {
+                            await _setBankNotif(v);
+                            setSheet(() {});
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 TabBar(
@@ -3999,9 +4104,23 @@ class _HomePageState extends State<HomePage> {
           child: Column(
             children: [
               SwitchListTile(
-                title: const Text('🔔 Chuông báo & đọc tiền'),
+                title: const Text('🔔 Chuông báo & đọc tiền (tổng)'),
                 value: _soundOn,
                 onChanged: (v) => setState(() => _soundOn = v),
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                title: const Text('🛎️ Thông báo đơn hàng'),
+                subtitle: const Text('Chuông & thông báo khi có đơn mới, sửa đơn, hủy đơn', style: TextStyle(fontSize: 12)),
+                value: _orderNotifOn,
+                onChanged: _setOrderNotif,
+              ),
+              const Divider(height: 1),
+              SwitchListTile(
+                title: const Text('💰 Thông báo chuyển tiền'),
+                subtitle: const Text('Popup 5s, ting ting & đọc số tiền khi có chuyển khoản', style: TextStyle(fontSize: 12)),
+                value: _bankNotifOn,
+                onChanged: _setBankNotif,
               ),
               if (defaultTargetPlatform == TargetPlatform.android) ...[
                 const Divider(height: 1),
