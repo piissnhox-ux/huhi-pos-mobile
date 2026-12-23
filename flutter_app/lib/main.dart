@@ -496,8 +496,10 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription? _subMods;
   StreamSubscription? _subHours;
   StreamSubscription? _subGift;
+  StreamSubscription? _subTables;
   StreamSubscription? _subStaff;
   Timer? _syncTimer;
+  List<String> _shopTables = [];
   List<Map<String, dynamic>> _staffAccounts = [];
   bool get _isAdmin => !widget.user.isAnonymous && kStaffEmails.contains(widget.user.email);
 
@@ -808,6 +810,13 @@ class _HomePageState extends State<HomePage> {
       }
     });
 
+    _subTables = FirebaseFirestore.instance.collection('menu_config').doc('tables').snapshots().listen((snap) {
+      if (mounted) {
+        final list = (snap.data()?['tables'] as List? ?? []).map((e) => e.toString()).toList();
+        setState(() => _shopTables = list);
+      }
+    });
+
     if (_isAdmin) {
       _subStaff = FirebaseFirestore.instance.collection('staff_accounts').snapshots().listen((snap) {
         if (mounted) {
@@ -919,6 +928,7 @@ class _HomePageState extends State<HomePage> {
     _subMods?.cancel();
     _subHours?.cancel();
     _subGift?.cancel();
+    _subTables?.cancel();
     _subStaff?.cancel();
     _syncTimer?.cancel();
     _player.dispose();
@@ -1711,7 +1721,19 @@ class _HomePageState extends State<HomePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('$timeStr · #${o['orderCode']}', style: const TextStyle(fontSize: 11.5, color: Colors.grey, fontWeight: FontWeight.w700)),
+                      if ((o['tableName'] ?? '').toString().trim().isNotEmpty)
+                        Row(
+                          children: [
+                            Text(
+                              '#${o['tableName']}',
+                              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Color(0xFFF59E0B)),
+                            ),
+                            const SizedBox(width: 6),
+                            Text('$timeStr · #${o['orderCode']}', style: const TextStyle(fontSize: 11.5, color: Colors.grey, fontWeight: FontWeight.w700)),
+                          ],
+                        )
+                      else
+                        Text('$timeStr · #${o['orderCode']}', style: const TextStyle(fontSize: 11.5, color: Colors.grey, fontWeight: FontWeight.w700)),
                       Text('${o['customerName'] ?? 'Khách lẻ'}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5)),
                       if ((o['note'] ?? '').toString().trim().isNotEmpty)
                         Padding(
@@ -4023,6 +4045,58 @@ class _HomePageState extends State<HomePage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
+                      const Expanded(child: Text('🪑 Quản lý bàn & In QR tại bàn', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14))),
+                      FilledButton.tonalIcon(
+                        onPressed: _openAddTableDialog,
+                        icon: const Icon(Icons.add, size: 17),
+                        label: const Text('Thêm bàn'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  if (_shopTables.isEmpty)
+                    const Text('Chưa có bàn nào. Bấm "Thêm bàn" để tạo mã QR dán bàn.', style: TextStyle(fontSize: 12.5, color: Colors.grey))
+                  else
+                    for (final t in _shopTables)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text('#$t', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: Color(0xFFF59E0B))),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Xem / In QR',
+                              icon: const Icon(Icons.qr_code_2_rounded, color: Color(0xFF2563EB)),
+                              onPressed: () => _showTableQrDialog(t),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline, color: Color(0xFFDC2626), size: 20),
+                              onPressed: () async {
+                                final next = _shopTables.where((x) => x != t).toList();
+                                await FirebaseFirestore.instance.collection('menu_config').doc('tables').set({'tables': next}, SetOptions(merge: true));
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ),
+        ],
+        if (_isAdmin) ...[
+          const SizedBox(height: 10),
+          Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
                       const Expanded(child: Text('👥 Quản lý nhân viên (Username / MK)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14))),
                       FilledButton.tonalIcon(
                         onPressed: _openAddStaffDialog,
@@ -4072,6 +4146,70 @@ class _HomePageState extends State<HomePage> {
           child: const Text('Đăng xuất', style: TextStyle(fontWeight: FontWeight.bold)),
         ),
       ],
+    );
+  }
+
+  Future<void> _openAddTableDialog() async {
+    final ctrl = TextEditingController(text: 'Bàn ${_shopTables.length + 1}');
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Thêm bàn mới', style: TextStyle(fontWeight: FontWeight.w900)),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Tên bàn (VD: Bàn 1, Bàn VIP...)'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+          FilledButton(
+            onPressed: () async {
+              final name = ctrl.text.trim();
+              if (name.isEmpty) return;
+              if (!_shopTables.contains(name)) {
+                final next = [..._shopTables, name];
+                await FirebaseFirestore.instance.collection('menu_config').doc('tables').set({'tables': next}, SetOptions(merge: true));
+              }
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Lưu'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showTableQrDialog(String tableName) {
+    final url = 'https://huhi-pos.web.app/?ban=${Uri.encodeComponent(tableName)}';
+    final qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=420x420&data=${Uri.encodeComponent(url)}';
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        contentPadding: const EdgeInsets.all(20),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('HUHI BẾP · QUÉT MÃ ĐẶT MÓN', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.grey)),
+            const SizedBox(height: 4),
+            Text('#$tableName', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Color(0xFFF59E0B))),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFF59E0B), width: 2),
+              ),
+              child: Image.network(qrUrl, width: 220, height: 220),
+            ),
+            const SizedBox(height: 10),
+            SelectableText(url, style: const TextStyle(fontSize: 11, color: Colors.grey), textAlign: TextAlign.center),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng')),
+        ],
+      ),
     );
   }
 
@@ -4228,6 +4366,11 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if ((o['tableName'] ?? '').toString().trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text('#${o['tableName']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFFF59E0B))),
+                    ),
                   Text('#$code · ${o['customerName'] ?? 'Khách lẻ'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
                   if ((o['dayKey'] ?? '').toString().isNotEmpty)
                     Padding(
