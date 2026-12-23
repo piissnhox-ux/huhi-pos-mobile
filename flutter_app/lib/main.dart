@@ -463,6 +463,7 @@ class _HomePageState extends State<HomePage> {
   static const _deepLinkChannel = MethodChannel('com.huhi.bep/deeplink');
   final ScrollController _kdsScrollCtrl = ScrollController();
   String? _focusedOrderCode;
+  String? _focusedOrderType;
   Timer? _focusTimer;
 
   final AudioPlayer _player = AudioPlayer();
@@ -557,6 +558,7 @@ class _HomePageState extends State<HomePage> {
     final uri = Uri.tryParse(raw.trim());
     if (uri == null || uri.scheme.toLowerCase() != 'huhipos') return;
     final code = uri.queryParameters['code']?.trim();
+    final kind = uri.queryParameters['type']?.trim();
     _focusTimer?.cancel();
     if (!mounted) return;
     setState(() {
@@ -565,6 +567,7 @@ class _HomePageState extends State<HomePage> {
       _kdsPayFilter = 'all';
       _kdsSourceFilter = 'all';
       _focusedOrderCode = (code != null && code.isNotEmpty) ? code : null;
+      _focusedOrderType = (kind != null && kind.isNotEmpty) ? kind : 'new';
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_kdsScrollCtrl.hasClients) {
@@ -573,7 +576,12 @@ class _HomePageState extends State<HomePage> {
     });
     if (code != null && code.isNotEmpty) {
       _focusTimer = Timer(const Duration(seconds: 3), () {
-        if (mounted) setState(() => _focusedOrderCode = null);
+        if (mounted) {
+          setState(() {
+            _focusedOrderCode = null;
+            _focusedOrderType = null;
+          });
+        }
       });
     }
   }
@@ -1753,16 +1761,25 @@ class _HomePageState extends State<HomePage> {
 
     final isDarkCard = Theme.of(context).brightness == Brightness.dark;
     final isFocused = _focusedOrderCode != null && (o['orderCode']?.toString() ?? '') == _focusedOrderCode;
+    final focusKind = _focusedOrderType ?? (status == 'cancelled' ? 'cancel' : 'new');
+    final Color focusBorder = focusKind == 'cancel'
+        ? const Color(0xFFF87171)
+        : (focusKind == 'edit' ? const Color(0xFFFBBF24) : const Color(0xFF4ADE80));
+    final Color focusFill = focusKind == 'cancel'
+        ? (isDarkCard ? const Color(0xFF331B1B) : const Color(0xFFFFF1F2))
+        : (focusKind == 'edit'
+            ? (isDarkCard ? const Color(0xFF332A16) : const Color(0xFFFFFBEB))
+            : (isDarkCard ? const Color(0xFF172D20) : const Color(0xFFF0FDF4)));
     return Card(
       margin: const EdgeInsets.only(bottom: 10),
-      elevation: isFocused ? 20 : 14,
-      color: isFocused ? (isDarkCard ? const Color(0xFF3B2E12) : const Color(0xFFFEF3C7)) : null,
+      elevation: isFocused ? 18 : 14,
+      color: isFocused ? focusFill : null,
       shadowColor: isFocused
-          ? const Color(0xFFF59E0B).withOpacity(0.55)
+          ? focusBorder.withOpacity(0.28)
           : Colors.black.withOpacity(isDarkCard ? 0.72 : 0.28),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
-        side: isFocused ? const BorderSide(color: Color(0xFFF59E0B), width: 2.8) : BorderSide.none,
+        side: isFocused ? BorderSide(color: focusBorder.withOpacity(0.75), width: 2.0) : BorderSide.none,
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
