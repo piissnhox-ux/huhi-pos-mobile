@@ -596,37 +596,44 @@ class _HomePageState extends State<HomePage> {
     } catch (_) {}
   }
 
+  void _triggerOrderFocus(String? code, String kind) {
+    final c = code?.trim() ?? '';
+    if (c.isEmpty) return;
+    _focusTimer?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _focusedOrderCode = c;
+      _focusedOrderType = kind;
+    });
+    _focusTimer = Timer(const Duration(seconds: 3), () {
+      if (mounted) {
+        setState(() {
+          _focusedOrderCode = null;
+          _focusedOrderType = null;
+        });
+      }
+    });
+  }
+
   void _handleDeepLink(String? raw) {
     if (raw == null || raw.trim().isEmpty) return;
     final uri = Uri.tryParse(raw.trim());
     if (uri == null || uri.scheme.toLowerCase() != 'huhipos') return;
     final code = uri.queryParameters['code']?.trim();
     final kind = uri.queryParameters['type']?.trim();
-    _focusTimer?.cancel();
     if (!mounted) return;
     setState(() {
       _tabIndex = 1;
       _kdsPeriod = 'today';
       _kdsPayFilter = 'all';
       _kdsSourceFilter = 'all';
-      _focusedOrderCode = (code != null && code.isNotEmpty) ? code : null;
-      _focusedOrderType = (kind != null && kind.isNotEmpty) ? kind : 'new';
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_kdsScrollCtrl.hasClients) {
         _kdsScrollCtrl.animateTo(0, duration: const Duration(milliseconds: 260), curve: Curves.easeOut);
       }
     });
-    if (code != null && code.isNotEmpty) {
-      _focusTimer = Timer(const Duration(seconds: 3), () {
-        if (mounted) {
-          setState(() {
-            _focusedOrderCode = null;
-            _focusedOrderType = null;
-          });
-        }
-      });
-    }
+    _triggerOrderFocus(code, (kind != null && kind.isNotEmpty) ? kind : 'new');
   }
 
   Future<void> _initPushNotifications() async {
@@ -731,6 +738,9 @@ class _HomePageState extends State<HomePage> {
     bool ringNew = false;
     bool ringCancel = false;
     bool ringEdit = false;
+    String? lastNewCode;
+    String? lastCancelCode;
+    String? lastEditCode;
     int paidAmount = 0;
     String? newTitle;
     String? newBody;
@@ -749,6 +759,7 @@ class _HomePageState extends State<HomePage> {
 
       if (!_firstOrders && !_seenOrders.contains(d.id) && (status == 'new' || status == 'doing')) {
         ringNew = true;
+        lastNewCode = data['orderCode']?.toString();
         newTitle = 'Đơn mới #${data['orderCode']} · ${fmtVnd(data['totalAmount'] ?? 0)}';
         final items = (data['items'] as List? ?? []).map((i) => '${i['qty']}× ${i['name']}').join(', ');
         newBody = '${data['customerName'] ?? 'Khách'} · $items';
@@ -757,8 +768,10 @@ class _HomePageState extends State<HomePage> {
         final prevSig = _orderSignatures[d.id];
         if (prevStatus != 'cancelled' && status == 'cancelled') {
           ringCancel = true;
+          lastCancelCode = data['orderCode']?.toString();
         } else if (status != 'cancelled' && prevSig != null && prevSig != sig) {
           ringEdit = true;
+          lastEditCode = data['orderCode']?.toString();
         }
       }
       if (!_firstOrders && data['paymentStatus'] == 'paid' && !_paidOrders.contains(d.id) && data['source'] == 'qr') {
@@ -782,13 +795,16 @@ class _HomePageState extends State<HomePage> {
       });
     }
     if (ringNew) {
+      _triggerOrderFocus(lastNewCode, 'new');
       if (_orderNotifOn) {
         _playAsset('co-don.wav');
         if (newTitle != null) _showLocalNotif(newTitle, newBody ?? '');
       }
     } else if (ringCancel) {
+      _triggerOrderFocus(lastCancelCode, 'cancel');
       if (_orderNotifOn) _playAsset('huy-don.wav');
     } else if (ringEdit) {
+      _triggerOrderFocus(lastEditCode, 'edit');
       if (_orderNotifOn) _playAsset('doi-mon.wav');
     } else if (paidAmount > 0) {
       if (_bankNotifOn) _playMoneyReceived(paidAmount);
@@ -2728,16 +2744,19 @@ class _HomePageState extends State<HomePage> {
           : Timestamp.fromDate(DateTime.now().add(Duration(days: _posDateOffset)));
 
       if (_editingOrder != null) {
+        final rawNote = _posOrderNote.trim();
+        final editNote = rawNote.contains('#sửa đơn') ? rawNote : '${rawNote.isNotEmpty ? '$rawNote ' : ''}#sửa đơn';
+        final editedCode = _editingOrder!['orderCode']?.toString() ?? '';
         final updateData = <String, dynamic>{
           'items': finalItems,
           'shippingFee': _posShippingFee,
           'discount': _posDiscount,
           'totalAmount': total,
-          'customerName': _posCustCtrl.text.trim().isEmpty ? (_editingOrder!['customerName'] ?? (_posTableName.isNotEmpty ? '#$_posTableName' : 'Khách lẻ')) : _posCustCtrl.text.trim(),
+          'customerName': _posCustCtrl.text.trim().isEmpty ? (_editingOrder!['customerName'] ?? 'Khách lẻ') : _posCustCtrl.text.trim(),
           'tableName': _posTableName,
           'deliveryType': _posTableName.isNotEmpty ? 'dinein' : (_editingOrder!['deliveryType'] ?? 'pickup'),
           'paymentMethod': _posPayMethod,
-          'note': _posOrderNote.trim(),
+          'note': editNote,
         };
         if (targetDayKey != (_editingOrder!['dayKey']?.toString() ?? vnDayKey(0))) {
           updateData['dayKey'] = targetDayKey;
@@ -2756,6 +2775,7 @@ class _HomePageState extends State<HomePage> {
           _posOrderNote = '';
           _tabIndex = 1;
         });
+        _triggerOrderFocus(editedCode, 'edit');
         return;
       }
 
@@ -2770,7 +2790,7 @@ class _HomePageState extends State<HomePage> {
         'shippingFee': _posShippingFee,
         'discount': _posDiscount,
         'totalAmount': total,
-        'customerName': _posCustCtrl.text.trim().isEmpty ? (_posTableName.isNotEmpty ? '#$_posTableName' : 'Khách tại quầy') : _posCustCtrl.text.trim(),
+        'customerName': _posCustCtrl.text.trim().isEmpty ? (_posTableName.isNotEmpty ? 'Khách lẻ' : 'Khách tại quầy') : _posCustCtrl.text.trim(),
         'tableName': _posTableName,
         'deliveryType': _posTableName.isNotEmpty ? 'dinein' : 'pickup',
         'note': _posOrderNote.trim(),
@@ -2788,6 +2808,7 @@ class _HomePageState extends State<HomePage> {
         _posOrderNote = '';
         _tabIndex = 1;
       });
+      _triggerOrderFocus(code, 'new');
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Lỗi tạo/lưu đơn: $e'), backgroundColor: Colors.red));
