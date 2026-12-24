@@ -1494,10 +1494,14 @@ class _HomePageState extends State<HomePage> {
         );
       },
       child: Dismissible(
-        key: ValueKey('bank_popup_${ev['id']}'),
-        direction: DismissDirection.horizontal,
+        key: ValueKey('bank_popup_up_${ev['id']}'),
+        direction: DismissDirection.up,
         onDismissed: (_) => _closeBankPopup(),
-        child: Container(
+        child: Dismissible(
+          key: ValueKey('bank_popup_${ev['id']}'),
+          direction: DismissDirection.horizontal,
+          onDismissed: (_) => _closeBankPopup(),
+          child: Container(
           key: _bankPopupKey,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
@@ -1568,6 +1572,7 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
+    ),
     );
   }
 
