@@ -458,6 +458,8 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final GlobalKey _dockKey = GlobalKey();
   Rect? _dockRectPx;
+  final GlobalKey _bankPopupKey = GlobalKey();
+  Rect? _bankPopupRectPx;
   int _tabIndex = 1; // Default to Đơn hàng (KDS)
   bool _soundOn = true;
   bool _orderNotifOn = true;
@@ -1431,56 +1433,138 @@ class _HomePageState extends State<HomePage> {
           (o) => o!['paymentMethod'] == 'vietqr' && o['paymentStatus'] != 'paid' && o['totalAmount'] == amt && o['status'] != 'cancelled',
           orElse: () => null,
         );
-    return Dismissible(
-      key: ValueKey('bank_popup_${ev['id']}'),
-      direction: DismissDirection.horizontal,
-      onDismissed: (_) => _closeBankPopup(),
-      child: Material(
-        elevation: 14,
-        borderRadius: BorderRadius.circular(18),
-        color: const Color(0xFFDCFCE7),
-        shadowColor: const Color(0xFF16A34A).withOpacity(0.35),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: const Color(0xFF86EFAC), width: 1.4),
+    final isDarkPopup = Theme.of(context).brightness == Brightness.dark;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final screenSize = MediaQuery.sizeOf(context);
+    final topPad = MediaQuery.of(context).padding.top + 8;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _bankPopupKey.currentContext;
+      if (ctx == null) return;
+      final box = ctx.findRenderObject() as RenderBox?;
+      if (box == null || !box.hasSize) return;
+      final pos = box.localToGlobal(Offset.zero);
+      final rectPx = Rect.fromLTWH(pos.dx * dpr, pos.dy * dpr, box.size.width * dpr, box.size.height * dpr);
+      if (_bankPopupRectPx == null ||
+          (_bankPopupRectPx!.left - rectPx.left).abs() > 1.0 ||
+          (_bankPopupRectPx!.top - rectPx.top).abs() > 1.0 ||
+          (_bankPopupRectPx!.width - rectPx.width).abs() > 1.0 ||
+          (_bankPopupRectPx!.height - rectPx.height).abs() > 1.0) {
+        if (mounted) setState(() => _bankPopupRectPx = rectPx);
+      }
+    });
+
+    final fallbackRectPx = Rect.fromLTWH(12 * dpr, topPad * dpr, (screenSize.width - 24) * dpr, 76 * dpr);
+    final popupRectPx = _bankPopupRectPx ?? fallbackRectPx;
+    const double fixedAlpha = 0.60;
+    final prog = kLiquidGlassProgram;
+    final ImageFilter glassFilter;
+    if (prog != null) {
+      final shader = prog.fragmentShader();
+      shader.setFloat(2, popupRectPx.left);
+      shader.setFloat(3, popupRectPx.top);
+      shader.setFloat(4, popupRectPx.width);
+      shader.setFloat(5, popupRectPx.height);
+      shader.setFloat(6, fixedAlpha);
+      shader.setFloat(7, isDarkPopup ? 1.0 : 0.0);
+      shader.setFloat(8, dpr);
+      glassFilter = ImageFilter.shader(shader);
+    } else {
+      glassFilter = ImageFilter.blur(sigmaX: 18, sigmaY: 18);
+    }
+
+    final titleColor = isDarkPopup ? const Color(0xFFDCFCE7) : const Color(0xFF166534);
+    final subColor = isDarkPopup ? const Color(0xFFBBF7D0) : const Color(0xFF14532D);
+
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('bank_anim_${ev['id']}'),
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 480),
+      curve: Curves.easeOutBack,
+      builder: (_, t, child) {
+        final op = t.clamp(0.0, 1.0);
+        final dy = -78.0 * (1.0 - t);
+        final sc = 0.90 + 0.10 * t;
+        return Opacity(
+          opacity: op,
+          child: Transform.translate(
+            offset: Offset(0, dy),
+            child: Transform.scale(scale: sc, alignment: Alignment.topCenter, child: child),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
+        );
+      },
+      child: Dismissible(
+        key: ValueKey('bank_popup_${ev['id']}'),
+        direction: DismissDirection.horizontal,
+        onDismissed: (_) => _closeBankPopup(),
+        child: Container(
+          key: _bankPopupKey,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF16A34A).withOpacity(isDarkPopup ? 0.35 : 0.24),
+                blurRadius: 24,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(22),
+            child: BackdropFilter(
+              filter: glassFilter,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(14, 11, 8, 11),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(22),
+                  color: isDarkPopup
+                      ? const Color(0xFF14532D).withOpacity(fixedAlpha)
+                      : const Color(0xFFDCFCE7).withOpacity(fixedAlpha),
+                  border: Border.all(
+                    color: isDarkPopup
+                        ? const Color(0xFF4ADE80).withOpacity(0.45)
+                        : Colors.white.withOpacity(0.75),
+                    width: 1.3,
+                  ),
+                ),
+                child: Row(
                   children: [
-                    Text('💰 MB Bank vừa nhận +${fmtVnd(amt)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: Color(0xFF166534))),
-                    const SizedBox(height: 2),
-                    Text('ND: ${ev['content'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Color(0xFF14532D))),
-                    if (candidate != null) ...[
-                      const SizedBox(height: 6),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF16A34A),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        onPressed: () async {
-                          final ordId = candidate['id'] as String;
-                          await FirebaseFirestore.instance.collection('orders').doc(ordId).update({'paymentStatus': 'paid'});
-                          _closeBankPopup();
-                          await _dismissAllBankEvents();
-                        },
-                        child: Text('Gắn #${candidate['orderCode']}'),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('💰 MB Bank vừa nhận +${fmtVnd(amt)}', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: titleColor)),
+                          const SizedBox(height: 2),
+                          Text('ND: ${ev['content'] ?? ''}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: subColor)),
+                          if (candidate != null) ...[
+                            const SizedBox(height: 6),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFF16A34A),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: () async {
+                                final ordId = candidate['id'] as String;
+                                await FirebaseFirestore.instance.collection('orders').doc(ordId).update({'paymentStatus': 'paid'});
+                                _closeBankPopup();
+                                await _dismissAllBankEvents();
+                              },
+                              child: Text('Gắn #${candidate['orderCode']}'),
+                            ),
+                          ],
+                        ],
                       ),
-                    ],
+                    ),
+                    IconButton(
+                      tooltip: 'Đóng',
+                      icon: Icon(Icons.close, size: 20, color: titleColor),
+                      onPressed: _closeBankPopup,
+                    ),
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: 'Đóng',
-                icon: const Icon(Icons.close, size: 20, color: Color(0xFF166534)),
-                onPressed: _closeBankPopup,
-              ),
-            ],
+            ),
           ),
         ),
       ),
