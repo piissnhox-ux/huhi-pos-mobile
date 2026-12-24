@@ -4600,6 +4600,7 @@ class _OrderReceiptPage extends StatefulWidget {
 class _OrderReceiptPageState extends State<_OrderReceiptPage> {
   static const _channel = MethodChannel('com.huhi.bep/receipt');
   final GlobalKey _receiptKey = GlobalKey();
+  final ScrollController _scrollCtrl = ScrollController();
   bool _capturing = false;
 
   @override
@@ -4607,7 +4608,10 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
     super.initState();
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onScreenshot' && mounted) {
-        await _captureAndShareReceipt();
+        final isOverflow = _scrollCtrl.hasClients && _scrollCtrl.position.maxScrollExtent > 4;
+        if (isOverflow) {
+          await _captureAndShareReceipt();
+        }
       }
     });
   }
@@ -4615,6 +4619,7 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
   @override
   void dispose() {
     _channel.setMethodCallHandler(null);
+    _scrollCtrl.dispose();
     super.dispose();
   }
 
@@ -4669,6 +4674,7 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
         ],
       ),
       body: SingleChildScrollView(
+        controller: _scrollCtrl,
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
         child: RepaintBoundary(
           key: _receiptKey,
