@@ -1,0 +1,76 @@
+workflows:
+  ios-unsigned:
+    name: Build HUHI Bếp iOS IPA (Unsigned)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      flutter: 3.29.3
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Generate iOS project & patch Podfile/Info.plist
+        script: |
+          cd flutter_app
+          flutter create --org com.huhi --project-name huhi_bep --platforms=android,ios .
+          python3 - <<'PY'
+          from pathlib import Path
+          import plistlib, re, shutil
+
+          pf = Path("ios/Podfile")
+          if pf.exists():
+              ptxt = pf.read_text()
+              ptxt = re.sub(r"#?\s*platform :ios,\s*'[^']*'", "platform :ios, '15.0'", ptxt, count=1)
+              pf.write_text(ptxt)
+
+          ip = Path("ios/Runner/Info.plist")
+          if ip.exists():
+              with ip.open("rb") as f:
+                  pl = plistlib.load(f)
+              pl["CFBundleDisplayName"] = "HUHI POS"
+              pl["NSPhotoLibraryUsageDescription"] = "Chọn ảnh món ăn từ thư viện để cập nhật thực đơn HUHI."
+              pl["NSPhotoLibraryAddUsageDescription"] = "Tự động lưu ảnh hóa đơn đầy đủ vào Thư viện Ảnh để gửi khách."
+              pl["NSCameraUsageDescription"] = "Chụp ảnh món ăn để cập nhật thực đơn HUHI."
+              pl["UIBackgroundModes"] = list(dict.fromkeys(pl.get("UIBackgroundModes", []) + ["audio", "remote-notification"]))
+              url_types = pl.get("CFBundleURLTypes", [])
+              rev_id = "com.googleusercontent.apps.1062932761853-aeitdlqkhvdgnbgisg1f1oimhi67r56c"
+              has_rev = any(rev_id in ut.get("CFBundleURLSchemes", []) for ut in url_types if isinstance(ut, dict))
+              if not has_rev:
+                  url_types.append({
+                      "CFBundleTypeRole": "Editor",
+                      "CFBundleURLSchemes": [rev_id],
+                  })
+              if not any("huhipos" in ut.get("CFBundleURLSchemes", []) for ut in url_types if isinstance(ut, dict)):
+                  url_types.append({
+                      "CFBundleTypeRole": "Editor",
+                      "CFBundleURLSchemes": ["huhipos"],
+                  })
+              pl["CFBundleURLTypes"] = url_types
+              pl["FlutterDeepLinkingEnabled"] = False
+              with ip.open("wb") as f:
+                  plistlib.dump(pl, f)
+
+          pbx = Path("ios/Runner.xcodeproj/project.pbxproj")
+          if pbx.exists():
+              pbx.write_text(pbx.read_text().replace("com.huhi.huhiBep", "com.huhi.bep"))
+
+          shutil.copy("ios_patch/AppDelegate.swift", "ios/Runner/AppDelegate.swift")
+          PY
+      - name: Get packages & generate icons
+        script: |
+          cd flutter_app
+          flutter pub get
+          dart run flutter_launcher_icons
+      - name: Build unsigned iOS Runner.app
+        script: |
+          cd flutter_app
+          flutter build ios --release --no-codesign
+      - name: Package IPA
+        script: |
+          cd flutter_app
+          rm -rf Payload HUHI-Bep.ipa
+          mkdir -p Payload
+          cp -r build/ios/iphoneos/Runner.app Payload/
+          cp ios/Runner/GoogleService-Info.plist Payload/Runner.app/GoogleService-Info.plist
+          zip -r HUHI-Bep.ipa Payload
+    artifacts:
+      - flutter_app/HUHI-Bep.ipa
