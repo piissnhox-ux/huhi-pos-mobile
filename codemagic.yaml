@@ -20,25 +20,20 @@ workflows:
           if pf.exists():
               ptxt = pf.read_text()
               ptxt = re.sub(r"#?\s*platform :ios,\s*'[^']*'", "platform :ios, '15.0'", ptxt, count=1)
-              hook = """
-          post_install do |installer|
-            installer.pods_project.targets.each do |target|
-              flutter_additional_ios_build_settings(target)
-              target.build_configurations.each do |config|
-                config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
-              end
-            end
-          end
-          """
+              hook = "\n".join([
+                  "post_install do |installer|",
+                  "  installer.pods_project.targets.each do |target|",
+                  "    flutter_additional_ios_build_settings(target)",
+                  "    target.build_configurations.each do |config|",
+                  "      config.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'",
+                  "    end",
+                  "  end",
+                  "end",
+              ])
               if "post_install do |installer|" in ptxt:
-                  ptxt = re.sub(
-                      r"post_install do \|installer\|[\s\S]*?^end",
-                      "\n".join(line[10:] for line in hook.strip("\n").splitlines()),
-                      ptxt,
-                      flags=re.M,
-                  )
+                  ptxt = re.sub(r"post_install do \|installer\|[\s\S]*?^end", hook, ptxt, flags=re.M)
               else:
-                  ptxt += "\n" + "\n".join(line[10:] for line in hook.strip("\n").splitlines()) + "\n"
+                  ptxt += "\n" + hook + "\n"
               pf.write_text(ptxt)
 
           ip = Path("ios/Runner/Info.plist")
