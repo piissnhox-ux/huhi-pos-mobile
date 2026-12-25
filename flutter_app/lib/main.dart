@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show HttpClient;
 import 'dart:math';
 import 'dart:ui';
 import 'package:audioplayers/audioplayers.dart' hide Source;
@@ -522,6 +523,8 @@ class _HomePageState extends State<HomePage> {
   int _posDateOffset = 0; // 0 = Hôm nay, -1 = Hôm qua, -2 = Hôm kia
   String _posCatId = '__best__';
   String _posSearch = '';
+  String _geminiApiKey = '';
+  bool _posAiBusy = false;
   final TextEditingController _posSearchCtrl = TextEditingController();
   final List<CartLine> _posCart = [];
   String _posPayMethod = 'cash';
@@ -558,6 +561,7 @@ class _HomePageState extends State<HomePage> {
       setState(() {
         _orderNotifOn = prefs.getBool('huhi_order_notif') ?? true;
         _bankNotifOn = prefs.getBool('huhi_bank_notif') ?? true;
+        _geminiApiKey = prefs.getString('huhi_gemini_key') ?? '';
       });
     } catch (_) {}
   }
@@ -2748,12 +2752,28 @@ class _HomePageState extends State<HomePage> {
                     hintText: 'Tìm món hoặc gõ: ship 15k, giảm 10k, Bánh gà 10k...',
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: _posSearch.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.close, size: 18),
-                            onPressed: () => setState(() {
-                              _posSearch = '';
-                              _posSearchCtrl.clear();
-                            }),
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Lưu thành Tên khách hoặc Ghi chú',
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                                icon: _posAiBusy
+                                    ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                    : const Icon(Icons.send_rounded, size: 19, color: Color(0xFF2563EB)),
+                                onPressed: _posAiBusy ? null : () => _handlePosSmartSend(cmdMatch),
+                              ),
+                              IconButton(
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(minWidth: 32, minHeight: 34),
+                                icon: const Icon(Icons.close, size: 18),
+                                onPressed: () => setState(() {
+                                  _posSearch = '';
+                                  _posSearchCtrl.clear();
+                                }),
+                              ),
+                            ],
                           )
                         : null,
                     filled: true,
@@ -2763,17 +2783,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                   onChanged: (v) => setState(() => _posSearch = v),
                   onSubmitted: (_) {
-                    if (cmdMatch != null) {
-                      _applyPosCommand(cmdMatch);
-                    } else if (_posSearch.trim().isNotEmpty) {
-                      final txt = _posSearch.trim();
-                      FocusScope.of(context).unfocus();
-                      setState(() {
-                        _posOrderNote = _posOrderNote.isEmpty ? txt : '$_posOrderNote; $txt';
-                        _posSearch = '';
-                        _posSearchCtrl.clear();
-                      });
-                    }
+                    FocusScope.of(context).unfocus();
                   },
                 ),
               ),
@@ -2829,73 +2839,31 @@ class _HomePageState extends State<HomePage> {
                 child: Text('✓ Áp dụng: ${cmdMatch.label}'),
               ),
             ),
-          ] else if (_posSearch.trim().isNotEmpty) ...[
+          ],
+          if (!(kbOpen && _posSearch.trim().isNotEmpty)) ...[
             const SizedBox(height: 6),
             SizedBox(
-              width: double.infinity,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      onPressed: () {
-                        final txt = _posSearch.trim();
-                        FocusScope.of(context).unfocus();
-                        setState(() {
-                          _posOrderNote = _posOrderNote.isEmpty ? txt : '$_posOrderNote; $txt';
-                          _posSearch = '';
-                          _posSearchCtrl.clear();
-                        });
-                      },
-                      icon: const Icon(Icons.edit_note_rounded, size: 17),
-                      label: Text('Ghi chú: "${_posSearch.trim()}"', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: isDark ? const Color(0xFF1E3A5F) : const Color(0xFFDBEAFE),
-                        foregroundColor: isDark ? Colors.white : const Color(0xFF1D4ED8),
-                      ),
-                      onPressed: () {
-                        final txt = _posSearch.trim();
-                        FocusScope.of(context).unfocus();
-                        setState(() {
-                          _posCustCtrl.text = txt;
-                          _posSearch = '';
-                          _posSearchCtrl.clear();
-                        });
-                      },
-                      icon: const Icon(Icons.person_outline_rounded, size: 17),
-                      label: Text('Tên khách: "${_posSearch.trim()}"', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
-                    ),
-                  ),
-                ],
+              height: 38,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: cats.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 6),
+                itemBuilder: (_, i) {
+                  final c = cats[i];
+                  final selected = _posCatId == c.id && q.isEmpty;
+                  return ChoiceChip(
+                    label: Text(c.name),
+                    selected: selected,
+                    onSelected: (_) => setState(() {
+                      _posSearch = '';
+                      _posSearchCtrl.clear();
+                      _posCatId = c.id;
+                    }),
+                  );
+                },
               ),
             ),
           ],
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 38,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: cats.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 6),
-              itemBuilder: (_, i) {
-                final c = cats[i];
-                final selected = _posCatId == c.id && q.isEmpty;
-                return ChoiceChip(
-                  label: Text(c.name),
-                  selected: selected,
-                  onSelected: (_) => setState(() {
-                    _posSearch = '';
-                    _posSearchCtrl.clear();
-                    _posCatId = c.id;
-                  }),
-                );
-              },
-            ),
-          ),
           const SizedBox(height: 6),
           Expanded(
             child: LayoutBuilder(
@@ -2905,7 +2873,7 @@ class _HomePageState extends State<HomePage> {
                 final cardH = isWide ? 46.0 : 56.0;
                 final avail = box.maxHeight;
                 final minMenuH = kbOpen
-                    ? 58.0
+                    ? (_posSearch.trim().isNotEmpty ? 116.0 : 64.0)
                     : (isWide ? (avail >= 280 ? 102.0 : 54.0) : 155.0);
                 final maxCartH = avail >= 260
                     ? (avail - 6 - minMenuH).clamp(130.0, avail - 6)
@@ -3216,6 +3184,152 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
     );
+  }
+
+  Future<void> _handlePosSmartSend(dynamic cmdMatch) async {
+    if (cmdMatch != null) {
+      _applyPosCommand(cmdMatch);
+      return;
+    }
+    final txt = _posSearch.trim();
+    if (txt.isEmpty) return;
+    FocusScope.of(context).unfocus();
+
+    String? type;
+    String custVal = txt;
+    String noteVal = txt;
+
+    if (_geminiApiKey.trim().isNotEmpty) {
+      setState(() => _posAiBusy = true);
+      try {
+        final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+        final uri = Uri.parse(
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${Uri.encodeComponent(_geminiApiKey.trim())}',
+        );
+        final req = await client.postUrl(uri).timeout(const Duration(seconds: 4));
+        req.headers.set('Content-Type', 'application/json');
+        final prompt = 'Phân loại chuỗi nhập cho đơn quán ăn Việt Nam: "$txt"\n'
+            'Trả về JSON duy nhất: {"type":"customer"|"note"|"both"|"ambiguous","customer":"...","note":"..."}\n'
+            'Quy tắc: Giữ nguyên xưng hô (Anh, Chị, Em, Cô, Chú, Bác, Bé, Bạn...) trong customer, KHÔNG được cắt bỏ. '
+            'Nếu là tên người -> customer; nếu là yêu cầu món/giao hàng -> note; nếu có cả hai -> both; nếu không chắc -> ambiguous.';
+        req.add(utf8.encode(jsonEncode({
+          'contents': [
+            {
+              'parts': [
+                {'text': prompt}
+              ]
+            }
+          ],
+          'generationConfig': {'temperature': 0.0, 'responseMimeType': 'application/json'},
+        })));
+        final res = await req.close().timeout(const Duration(seconds: 4));
+        if (res.statusCode == 200) {
+          final body = await utf8.decodeStream(res);
+          final data = jsonDecode(body) as Map<String, dynamic>;
+          final text = (data['candidates']?[0]?['content']?['parts']?[0]?['text'] ?? '').toString().trim();
+          final parsed = jsonDecode(text) as Map<String, dynamic>;
+          type = parsed['type']?.toString();
+          if ((parsed['customer']?.toString() ?? '').trim().isNotEmpty) {
+            custVal = parsed['customer'].toString().trim();
+          }
+          if ((parsed['note']?.toString() ?? '').trim().isNotEmpty) {
+            noteVal = parsed['note'].toString().trim();
+          }
+        }
+        client.close(force: true);
+      } catch (_) {}
+      if (mounted) setState(() => _posAiBusy = false);
+    }
+
+    type ??= _classifyPosInputOffline(txt);
+
+    if (type == 'customer') {
+      setState(() {
+        _posCustCtrl.text = custVal;
+        _posSearch = '';
+        _posSearchCtrl.clear();
+      });
+      return;
+    }
+    if (type == 'note') {
+      setState(() {
+        _posOrderNote = _posOrderNote.isEmpty ? noteVal : '$_posOrderNote; $noteVal';
+        _posSearch = '';
+        _posSearchCtrl.clear();
+      });
+      return;
+    }
+    if (type == 'both') {
+      setState(() {
+        if (custVal.isNotEmpty) _posCustCtrl.text = custVal;
+        if (noteVal.isNotEmpty) _posOrderNote = _posOrderNote.isEmpty ? noteVal : '$_posOrderNote; $noteVal';
+        _posSearch = '';
+        _posSearchCtrl.clear();
+      });
+      return;
+    }
+
+    if (!mounted) return;
+    final choice = await showDialog<String>(
+      context: context,
+      barrierColor: Colors.black.withOpacity(0.18),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Lưu vào đâu?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+        content: Text('"$txt" là tên khách hay ghi chú đơn hàng?'),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.pop(ctx, 'note'),
+            icon: const Icon(Icons.edit_note_rounded, color: Color(0xFFD97706)),
+            label: const Text('Ghi chú', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFD97706))),
+          ),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+            onPressed: () => Navigator.pop(ctx, 'customer'),
+            icon: const Icon(Icons.person_outline_rounded, size: 18),
+            label: const Text('Tên khách', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) return;
+    setState(() {
+      if (choice == 'customer') {
+        _posCustCtrl.text = txt;
+      } else {
+        _posOrderNote = _posOrderNote.isEmpty ? txt : '$_posOrderNote; $txt';
+      }
+      _posSearch = '';
+      _posSearchCtrl.clear();
+    });
+  }
+
+  String _classifyPosInputOffline(String raw) {
+    final trimmed = raw.trim();
+    final norm = _normCmd(trimmed);
+    final words = norm.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+    if (words.isEmpty) return 'ambiguous';
+
+    const noteKeywords = {
+      'cay', 'hanh', 'toi', 'ot', 'da', 'duong', 'sua', 'nuoc', 'tuong', 'mam',
+      'sot', 'it', 'nhieu', 'khong', 'ko', 'them', 'bo', 'rieng', 'chung', 'nong',
+      'lanh', 'gion', 'mem', 'chin', 'ky', 'giao', 'ship', 'lay', 'mang', 'doi',
+      'cho', 'hop', 'bich', 'ly', 'to', 'phan', 'cuc', 'mieng', 'tui', 'muong',
+      'dua', 'truoc', 'sau', 'luc', 'gio', 'phut', 'tac', 'chanh', 'bot', 'cham',
+      'pho', 'mai', 'trung', 'xien', 'chien', 'hap', 'lac', 'mi', 'dau',
+    };
+    if (RegExp(r'\d').hasMatch(norm)) return 'note';
+    if (words.any((w) => noteKeywords.contains(w)) && words.length > 1) return 'note';
+    if (words.length == 1 && noteKeywords.contains(words.first) && words.first != 'mi') return 'note';
+
+    const honorifics = {'anh', 'chi', 'em', 'co', 'chu', 'bac', 'be', 'ban', 'ong', 'ba'};
+    final pureLetters = RegExp(r'^[a-z\s]+$').hasMatch(norm);
+    if (pureLetters && honorifics.contains(words.first) && words.length >= 2 && words.length <= 4) {
+      return 'customer';
+    }
+    if (pureLetters && words.length <= 2 && trimmed.length <= 16) {
+      return 'customer';
+    }
+    return 'ambiguous';
   }
 
   Future<void> _onTapPosItem(MenuItemData item) async {
@@ -4902,6 +5016,47 @@ class _HomePageState extends State<HomePage> {
           const SizedBox(height: 10),
           Card(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            child: ListTile(
+              leading: const Icon(Icons.auto_awesome_rounded, color: Color(0xFF2563EB)),
+              title: const Text('AI phân loại Tên khách / Ghi chú', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+              subtitle: Text(
+                _geminiApiKey.isEmpty ? 'Chưa gắn Gemini API Key (đang dùng lọc thông minh trên máy)' : 'Đã gắn Gemini API Key',
+                style: const TextStyle(fontSize: 12),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final ctrl = TextEditingController(text: _geminiApiKey);
+                final saved = await showDialog<String>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Gemini API Key', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    content: TextField(
+                      controller: ctrl,
+                      decoration: const InputDecoration(
+                        hintText: 'AIza... (để trống nếu dùng lọc trên máy)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+                      FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Lưu')),
+                    ],
+                  ),
+                );
+                if (saved == null) return;
+                try {
+                  final prefs = await SharedPreferences.getInstance();
+                  await prefs.setString('huhi_gemini_key', saved);
+                } catch (_) {}
+                if (mounted) setState(() => _geminiApiKey = saved);
+              },
+            ),
+          ),
+        ],
+        if (_isAdmin) ...[
+          const SizedBox(height: 10),
+          Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Column(
@@ -4974,6 +5129,47 @@ class _HomePageState extends State<HomePage> {
                       ),
                 ],
               ),
+            ),
+          ),
+        ],
+        if (_isAdmin) ...[
+          const SizedBox(height: 10),
+          Card(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            child: ListTile(
+              leading: const Icon(Icons.auto_awesome_rounded, color: Color(0xFF2563EB)),
+              title: const Text('AI phân loại Tên khách / Ghi chú', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+              subtitle: Text(
+                _geminiApiKey.isEmpty ? 'Chưa gắn Gemini API Key (đang dùng lọc thông minh trên máy)' : 'Đã gắn Gemini API Key',
+                style: const TextStyle(fontSize: 12),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final ctrl = TextEditingController(text: _geminiApiKey);
+                final saved = await showDialog<String>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Gemini API Key', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    content: TextField(
+                      controller: ctrl,
+                      decoration: const InputDecoration(
+                        hintText: 'AIza... (để trống nếu dùng lọc trên máy)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+                      FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Lưu')),
+                    ],
+                  ),
+                );
+                if (saved == null) return;
+                try {
+                  final prefs = await SharedPreferences.getInstance();
+                  await prefs.setString('huhi_gemini_key', saved);
+                } catch (_) {}
+                if (mounted) setState(() => _geminiApiKey = saved);
+              },
             ),
           ),
         ],
