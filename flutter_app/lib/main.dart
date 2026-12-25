@@ -4699,7 +4699,7 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
       if (call.method == 'onScreenshot' && mounted) {
         final isOverflow = _scrollCtrl.hasClients && _scrollCtrl.position.maxScrollExtent > 4;
         if (isOverflow) {
-          await _captureAndShareReceipt();
+          await _captureAndShareReceipt(share: false);
         }
       }
     });
@@ -4712,7 +4712,7 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
     super.dispose();
   }
 
-  Future<void> _captureAndShareReceipt() async {
+  Future<void> _captureAndShareReceipt({bool share = false}) async {
     if (_capturing) return;
     _capturing = true;
     try {
@@ -4723,7 +4723,7 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
       final byteData = await image.toByteData(format: ImageByteFormat.png);
       if (byteData == null) return;
       final pngBytes = byteData.buffer.asUint8List();
-      await _channel.invokeMethod('saveAndSharePng', {'bytes': pngBytes});
+      await _channel.invokeMethod('saveAndSharePng', {'bytes': pngBytes, 'share': share});
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Đã lưu ảnh full hóa đơn vào Photos!'), duration: Duration(seconds: 2)),
@@ -4757,7 +4757,7 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
         actions: [
           IconButton(
             tooltip: 'Chụp & gửi full bill',
-            onPressed: _captureAndShareReceipt,
+            onPressed: () => _captureAndShareReceipt(share: true),
             icon: const Icon(Icons.ios_share_rounded),
           ),
         ],

@@ -39,14 +39,17 @@ import UIKit
            let typedData = args["bytes"] as? FlutterStandardTypedData,
            let image = UIImage(data: typedData.data) {
           UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-          DispatchQueue.main.async {
-            let av = UIActivityViewController(activityItems: [image], applicationActivities: nil)
-            if let pop = av.popoverPresentationController {
-              pop.sourceView = controller.view
-              pop.sourceRect = CGRect(x: controller.view.bounds.midX, y: controller.view.bounds.midY, width: 0, height: 0)
-              pop.permittedArrowDirections = []
+          let shouldShare = (args["share"] as? Bool) ?? false
+          if shouldShare {
+            DispatchQueue.main.async {
+              let av = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+              if let pop = av.popoverPresentationController {
+                pop.sourceView = controller.view
+                pop.sourceRect = CGRect(x: controller.view.bounds.midX, y: controller.view.bounds.midY, width: 0, height: 0)
+                pop.permittedArrowDirections = []
+              }
+              controller.present(av, animated: true, completion: nil)
             }
-            controller.present(av, animated: true, completion: nil)
           }
           result(true)
         } else {
