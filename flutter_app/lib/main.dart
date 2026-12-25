@@ -3111,27 +3111,16 @@ class _HomePageState extends State<HomePage> {
                                     ],
                                   ),
                                   const SizedBox(width: 10),
-                                  if (isWide)
-                                    SizedBox(
-                                      width: 240,
-                                      height: 40,
+                                  Expanded(
+                                    child: SizedBox(
+                                      height: isWide ? 40 : 42,
                                       child: FilledButton(
                                         style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
                                         onPressed: _posCart.isEmpty ? null : () => _submitPosOrder(total),
                                         child: Text(_editingOrder != null ? 'Lưu đơn' : 'Tạo đơn', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
                                       ),
-                                    )
-                                  else
-                                    Expanded(
-                                      child: SizedBox(
-                                        height: 42,
-                                        child: FilledButton(
-                                          style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
-                                          onPressed: _posCart.isEmpty ? null : () => _submitPosOrder(total),
-                                          child: Text(_editingOrder != null ? 'Lưu đơn' : 'Tạo đơn', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
-                                        ),
-                                      ),
                                     ),
+                                  ),
                                 ],
                               ),
                             ],
