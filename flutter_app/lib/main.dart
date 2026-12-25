@@ -2843,8 +2843,8 @@ class _HomePageState extends State<HomePage> {
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {
-                final screenW = MediaQuery.of(context).size.width;
-                final isWide = screenW >= 700;
+                final screenSz = MediaQuery.of(context).size;
+                final isWide = screenSz.width >= 700 && screenSz.width > screenSz.height;
                 final cols = isWide ? 4 : 3;
                 final cardH = isWide ? 46.0 : 56.0;
                 final minMenuH = isWide ? 110.0 : 155.0;
@@ -2906,7 +2906,7 @@ class _HomePageState extends State<HomePage> {
                 }
 
                 Widget buildBadges() {
-                  if (_posShippingFee <= 0 && _posDiscount <= 0 && _posOrderNote.isEmpty && _posCustCtrl.text.trim().isEmpty) {
+                  if (_posShippingFee <= 0 && _posDiscount <= 0 && _posOrderNote.isEmpty) {
                     return const SizedBox.shrink();
                   }
                   return Padding(
@@ -2923,14 +2923,6 @@ class _HomePageState extends State<HomePage> {
                               if (_posDiscount > 0)
                                 GestureDetector(onTap: () => setState(() => _posDiscount = 0), child: Text('Giảm: -${fmtVnd(_posDiscount)} ✕', style: const TextStyle(fontSize: 11.5, color: Colors.red))),
                             ],
-                          ),
-                        if (_posCustCtrl.text.trim().isNotEmpty)
-                          GestureDetector(
-                            onTap: () => setState(() => _posCustCtrl.clear()),
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text('👤 Khách: ${_posCustCtrl.text.trim()} ✕', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF2563EB))),
-                            ),
                           ),
                         if (_posOrderNote.isNotEmpty)
                           GestureDetector(
@@ -2949,6 +2941,7 @@ class _HomePageState extends State<HomePage> {
                   if (_shopTables.isEmpty) return const SizedBox.shrink();
                   return Align(
                     alignment: Alignment.topLeft,
+                    heightFactor: 1.0,
                     child: ConstrainedBox(
                       constraints: BoxConstraints(maxHeight: maxH),
                       child: SingleChildScrollView(
@@ -3091,7 +3084,7 @@ class _HomePageState extends State<HomePage> {
                                 if (_posCart.isNotEmpty) Flexible(child: buildCartLines()),
                                 buildBadges(),
                                 if (_shopTables.isNotEmpty) ...[
-                                  if (_posCart.isNotEmpty || _posShippingFee > 0 || _posDiscount > 0 || _posOrderNote.isNotEmpty || _posCustCtrl.text.trim().isNotEmpty)
+                                  if (_posCart.isNotEmpty || _posShippingFee > 0 || _posDiscount > 0 || _posOrderNote.isNotEmpty)
                                     Divider(height: 12, thickness: 0.8, color: faintDividerColor),
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 6),
@@ -3123,6 +3116,18 @@ class _HomePageState extends State<HomePage> {
                                   ),
                                 ],
                               ),
+                              if (_posCustCtrl.text.trim().isNotEmpty)
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  heightFactor: 1.0,
+                                  child: GestureDetector(
+                                    onTap: () => setState(() => _posCustCtrl.clear()),
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(top: 5),
+                                      child: Text('👤 ${_posCustCtrl.text.trim()} ✕', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF2563EB))),
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
