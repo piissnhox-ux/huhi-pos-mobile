@@ -65,7 +65,7 @@ Future<void> main() async {
     final savedOpacity = prefs.getDouble('huhi_glass_opacity');
     if (savedOpacity != null) kGlassOpacity.value = savedOpacity.clamp(0.01, 0.45);
     final savedPopupOpacity = prefs.getDouble('huhi_popup_glass_opacity');
-    if (savedPopupOpacity != null) kPopupGlassOpacity.value = savedPopupOpacity.clamp(0.10, 0.95);
+    if (savedPopupOpacity != null) kPopupGlassOpacity.value = savedPopupOpacity.clamp(0.30, 0.70);
   } catch (_) {}
   try {
     if (ImageFilter.isShaderFilterSupported) {
@@ -4609,10 +4609,10 @@ class _HomePageState extends State<HomePage> {
                             ],
                           ),
                           Slider(
-                            value: pAlpha.clamp(0.10, 0.95),
-                            min: 0.10,
-                            max: 0.95,
-                            divisions: 85,
+                            value: pAlpha.clamp(0.30, 0.70),
+                            min: 0.30,
+                            max: 0.70,
+                            divisions: 40,
                             onChanged: (v) => kPopupGlassOpacity.value = v,
                             onChangeEnd: (v) async {
                               try {
