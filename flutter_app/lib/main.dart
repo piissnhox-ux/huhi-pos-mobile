@@ -2648,10 +2648,14 @@ class _HomePageState extends State<HomePage> {
     final subTotal = _posCart.fold<int>(0, (s, c) => s + c.unitPrice * c.qty);
     final total = max(0, subTotal + _posShippingFee - _posDiscount);
     final cmdMatch = _parsePosCommand(_posSearch, subTotal);
-    final bottomPad = MediaQuery.of(context).viewInsets.bottom > 0 ? 8.0 : 88.0 + MediaQuery.of(context).padding.bottom * 0.45;
+    final screenSz = MediaQuery.of(context).size;
+    final isCompactLandscape = screenSz.width > screenSz.height && screenSz.height < 550;
+    final bottomPad = MediaQuery.of(context).viewInsets.bottom > 0
+        ? 14.0
+        : (isCompactLandscape ? 72.0 : 88.0 + MediaQuery.of(context).padding.bottom * 0.45);
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(12, 4, 12, bottomPad),
+      padding: EdgeInsets.fromLTRB(12, isCompactLandscape ? 0 : 4, 12, bottomPad),
       child: Column(
         children: [
           if (_editingOrder != null)
@@ -2675,13 +2679,14 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Chọn món nhanh', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                PopupMenuButton<int>(
+          if (!isCompactLandscape)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Chọn món nhanh', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                  PopupMenuButton<int>(
                   initialValue: _posDateOffset,
                   onSelected: (v) => setState(() => _posDateOffset = v),
                   itemBuilder: (_) {
@@ -2732,37 +2737,85 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
           ),
-          TextField(
-            controller: _posSearchCtrl,
-            decoration: InputDecoration(
-              hintText: 'Tìm món hoặc gõ: ship 15k, giảm 10k, Bánh gà 10k...',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _posSearch.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.close, size: 18),
-                      onPressed: () => setState(() {
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _posSearchCtrl,
+                  decoration: InputDecoration(
+                    hintText: 'Tìm món hoặc gõ: ship 15k, giảm 10k, Bánh gà 10k...',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _posSearch.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: () => setState(() {
+                              _posSearch = '';
+                              _posSearchCtrl.clear();
+                            }),
+                          )
+                        : null,
+                    filled: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                    isDense: true,
+                    contentPadding: isCompactLandscape ? const EdgeInsets.symmetric(vertical: 8, horizontal: 10) : null,
+                  ),
+                  onChanged: (v) => setState(() => _posSearch = v),
+                  onSubmitted: (_) {
+                    if (cmdMatch != null) {
+                      _applyPosCommand(cmdMatch);
+                    } else if (_posSearch.trim().isNotEmpty) {
+                      final txt = _posSearch.trim();
+                      FocusScope.of(context).unfocus();
+                      setState(() {
+                        _posOrderNote = _posOrderNote.isEmpty ? txt : '$_posOrderNote; $txt';
                         _posSearch = '';
                         _posSearchCtrl.clear();
-                      }),
-                    )
-                  : null,
-              filled: true,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-              isDense: true,
-            ),
-            onChanged: (v) => setState(() => _posSearch = v),
-            onSubmitted: (_) {
-              if (cmdMatch != null) {
-                _applyPosCommand(cmdMatch);
-              } else if (_posSearch.trim().isNotEmpty) {
-                final txt = _posSearch.trim();
-                setState(() {
-                  _posOrderNote = _posOrderNote.isEmpty ? txt : '$_posOrderNote; $txt';
-                  _posSearch = '';
-                  _posSearchCtrl.clear();
-                });
-              }
-            },
+                      });
+                    }
+                  },
+                ),
+              ),
+              if (isCompactLandscape) ...[
+                const SizedBox(width: 8),
+                PopupMenuButton<int>(
+                  initialValue: _posDateOffset,
+                  onSelected: (v) => setState(() => _posDateOffset = v),
+                  itemBuilder: (_) {
+                    String shortDay(int off) {
+                      final p = vnDayKey(off).split('-');
+                      return '${p[2]}/${p[1]}';
+                    }
+                    return [
+                      PopupMenuItem(value: 0, child: Text('Hôm nay (${shortDay(0)})')),
+                      PopupMenuItem(value: -1, child: Text('Hôm qua (${shortDay(-1)})')),
+                      PopupMenuItem(value: -2, child: Text('Hôm kia (${shortDay(-2)})')),
+                    ];
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: _posDateOffset == 0 ? (isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC)) : const Color(0xFFFEF3C7),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: _posDateOffset == 0 ? (isDark ? Colors.white24 : const Color(0xFFCBD5E1)) : const Color(0xFFF59E0B)),
+                    ),
+                    child: Text(
+                      () {
+                        final p = vnDayKey(_posDateOffset).split('-');
+                        final dStr = '${p[2]}/${p[1]}';
+                        if (_posDateOffset == -1) return 'Hôm qua ($dStr) ▾';
+                        if (_posDateOffset == -2) return 'Hôm kia ($dStr) ▾';
+                        return 'Hôm nay ($dStr) ▾';
+                      }(),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        color: _posDateOffset == 0 ? (isDark ? Colors.white : const Color(0xFF0F172A)) : const Color(0xFF92400E),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
           if (cmdMatch != null) ...[
             const SizedBox(height: 6),
@@ -2784,6 +2837,7 @@ class _HomePageState extends State<HomePage> {
                     child: FilledButton.tonalIcon(
                       onPressed: () {
                         final txt = _posSearch.trim();
+                        FocusScope.of(context).unfocus();
                         setState(() {
                           _posOrderNote = _posOrderNote.isEmpty ? txt : '$_posOrderNote; $txt';
                           _posSearch = '';
@@ -2803,6 +2857,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                       onPressed: () {
                         final txt = _posSearch.trim();
+                        FocusScope.of(context).unfocus();
                         setState(() {
                           _posCustCtrl.text = txt;
                           _posSearch = '';
@@ -2844,9 +2899,11 @@ class _HomePageState extends State<HomePage> {
             child: LayoutBuilder(
               builder: (context, box) {
                 final screenSz = MediaQuery.of(context).size;
-                final isWide = screenSz.width >= 700 && screenSz.width > screenSz.height;
+                final kbOpen = MediaQuery.of(context).viewInsets.bottom > 100;
+                final isCompactLandscape = screenSz.width > screenSz.height && screenSz.height < 550;
+                final isWide = !isCompactLandscape && screenSz.width >= 700 && screenSz.width > screenSz.height;
                 final cols = isWide ? 4 : 3;
-                final cardH = isWide ? 46.0 : 56.0;
+                final cardH = (isWide || isCompactLandscape) ? 46.0 : 56.0;
                 final minMenuH = isWide ? 110.0 : 155.0;
                 final avail = box.maxHeight;
                 final maxCartH = avail >= 260
@@ -2976,162 +3033,180 @@ class _HomePageState extends State<HomePage> {
                   );
                 }
 
-                return Column(
-                  children: [
-                    Expanded(
-                      child: MediaQuery.removePadding(
-                        context: context,
-                        removeTop: true,
-                        removeBottom: true,
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.zero,
-                          child: Column(
-                            children: [
-                              for (int r = 0; r < items.length; r += cols) ...[
-                                if (r > 0) const SizedBox(height: 6),
-                                Row(
-                                  children: [
-                                    for (int c = 0; c < cols; c++) ...[
-                                      if (c > 0) const SizedBox(width: 6),
-                                      Expanded(
-                                        child: (r + c < items.length)
-                                            ? Builder(builder: (_) {
-                                                final item = items[r + c];
-                                                final len = item.name.length;
-                                                final fz = isWide
-                                                    ? (len > 36 ? 11.5 : (len > 26 ? 12.5 : (len > 16 ? 13.5 : 14.5)))
-                                                    : (len > 36 ? 10.5 : (len > 26 ? 11.5 : (len > 16 ? 12.2 : 13.0)));
-                                                return SizedBox(
-                                                  height: cardH,
-                                                  child: Card(
-                                                    margin: EdgeInsets.zero,
-                                                    clipBehavior: Clip.antiAlias,
-                                                    child: InkWell(
-                                                      onTap: () => _onTapPosItem(item),
-                                                      child: Padding(
-                                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                                                        child: Center(
-                                                          child: Text(
-                                                            item.name,
-                                                            maxLines: 2,
-                                                            overflow: TextOverflow.ellipsis,
-                                                            textAlign: TextAlign.center,
-                                                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: fz, height: 1.15),
-                                                          ),
-                                                        ),
+                Widget buildMenuGrid() {
+                  return MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    removeBottom: true,
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.zero,
+                      child: Column(
+                        children: [
+                          for (int r = 0; r < items.length; r += cols) ...[
+                            if (r > 0) const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                for (int c = 0; c < cols; c++) ...[
+                                  if (c > 0) const SizedBox(width: 6),
+                                  Expanded(
+                                    child: (r + c < items.length)
+                                        ? Builder(builder: (_) {
+                                            final item = items[r + c];
+                                            final len = item.name.length;
+                                            final fz = isWide
+                                                ? (len > 36 ? 11.5 : (len > 26 ? 12.5 : (len > 16 ? 13.5 : 14.5)))
+                                                : (len > 36 ? 10.5 : (len > 26 ? 11.5 : (len > 16 ? 12.2 : 13.0)));
+                                            return SizedBox(
+                                              height: cardH,
+                                              child: Card(
+                                                margin: EdgeInsets.zero,
+                                                clipBehavior: Clip.antiAlias,
+                                                child: InkWell(
+                                                  onTap: () => _onTapPosItem(item),
+                                                  child: Padding(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                                    child: Center(
+                                                      child: Text(
+                                                        item.name,
+                                                        maxLines: 2,
+                                                        overflow: TextOverflow.ellipsis,
+                                                        textAlign: TextAlign.center,
+                                                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: fz, height: 1.15),
                                                       ),
                                                     ),
                                                   ),
-                                                );
-                                              })
-                                            : SizedBox(height: cardH),
-                                      ),
-                                    ],
-                                  ],
-                                ),
+                                                ),
+                                              ),
+                                            );
+                                          })
+                                        : SizedBox(height: cardH),
+                                  ),
+                                ],
                               ],
-                            ],
-                          ),
-                        ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
+                  );
+                }
+
+                Widget buildCartCard({bool compactSide = false}) {
+                  return Card(
+                    margin: EdgeInsets.zero,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    child: Padding(
+                      padding: EdgeInsets.all(compactSide ? 8 : 10),
+                      child: Column(
+                        mainAxisSize: compactSide ? MainAxisSize.max : MainAxisSize.min,
+                        children: [
+                          if (isWide && !compactSide) ...[
+                            Flexible(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    flex: 14,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(right: 10),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          if (_posCart.isNotEmpty) Flexible(child: buildCartLines()),
+                                          buildBadges(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  if (_shopTables.isNotEmpty)
+                                    Expanded(
+                                      flex: 10,
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          border: Border(left: BorderSide(color: faintDividerColor, width: 1)),
+                                        ),
+                                        padding: const EdgeInsets.only(left: 10),
+                                        child: buildTableChips(maxH: 100),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            Divider(height: 12, thickness: 0.8, color: faintDividerColor),
+                          ] else ...[
+                            if (_posCart.isNotEmpty) Flexible(child: buildCartLines()),
+                            if (compactSide && _posCart.isEmpty) const Spacer(),
+                            buildBadges(),
+                            if (_shopTables.isNotEmpty) ...[
+                              if (_posCart.isNotEmpty || _posShippingFee > 0 || _posDiscount > 0 || _posOrderNote.isNotEmpty)
+                                Divider(height: compactSide ? 8 : 12, thickness: 0.8, color: faintDividerColor),
+                              Padding(
+                                padding: EdgeInsets.only(bottom: (compactSide || kbOpen) ? 4 : 6),
+                                child: buildTableChips(maxH: compactSide ? 46 : (kbOpen ? 36 : 68)),
+                              ),
+                            ] else
+                              SizedBox(height: compactSide ? 4 : 6),
+                          ],
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('Tổng cộng', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                                  Text(fmtVnd(total), style: TextStyle(fontWeight: FontWeight.w900, fontSize: compactSide ? 15.5 : 17, color: const Color(0xFF2563EB))),
+                                ],
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: SizedBox(
+                                  height: (isWide || compactSide || kbOpen) ? 38 : 42,
+                                  child: FilledButton(
+                                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+                                    onPressed: _posCart.isEmpty ? null : () => _submitPosOrder(total),
+                                    child: Text(_editingOrder != null ? 'Lưu đơn' : 'Tạo đơn', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_posCustCtrl.text.trim().isNotEmpty)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              heightFactor: 1.0,
+                              child: GestureDetector(
+                                onTap: () => setState(() => _posCustCtrl.clear()),
+                                child: Padding(
+                                  padding: const EdgeInsets.only(top: 5),
+                                  child: Text('👤 ${_posCustCtrl.text.trim()} ✕', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF2563EB))),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                if (isCompactLandscape && !kbOpen) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(flex: 11, child: buildMenuGrid()),
+                      const SizedBox(width: 8),
+                      Expanded(flex: 10, child: buildCartCard(compactSide: true)),
+                    ],
+                  );
+                }
+
+                return Column(
+                  children: [
+                    Expanded(child: buildMenuGrid()),
                     const SizedBox(height: 6),
                     ConstrainedBox(
                       constraints: BoxConstraints(maxHeight: maxCartH),
-                      child: Card(
-                        margin: EdgeInsets.zero,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                        child: Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (isWide) ...[
-                                Flexible(
-                                  child: Row(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(
-                                        flex: 14,
-                                        child: Padding(
-                                          padding: const EdgeInsets.only(right: 10),
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            crossAxisAlignment: CrossAxisAlignment.start,
-                                            children: [
-                                              if (_posCart.isNotEmpty) Flexible(child: buildCartLines()),
-                                              buildBadges(),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      if (_shopTables.isNotEmpty)
-                                        Expanded(
-                                          flex: 10,
-                                          child: Container(
-                                            decoration: BoxDecoration(
-                                              border: Border(left: BorderSide(color: faintDividerColor, width: 1)),
-                                            ),
-                                            padding: const EdgeInsets.only(left: 10),
-                                            child: buildTableChips(maxH: 100),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                Divider(height: 12, thickness: 0.8, color: faintDividerColor),
-                              ] else ...[
-                                if (_posCart.isNotEmpty) Flexible(child: buildCartLines()),
-                                buildBadges(),
-                                if (_shopTables.isNotEmpty) ...[
-                                  if (_posCart.isNotEmpty || _posShippingFee > 0 || _posDiscount > 0 || _posOrderNote.isNotEmpty)
-                                    Divider(height: 12, thickness: 0.8, color: faintDividerColor),
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 6),
-                                    child: buildTableChips(maxH: 68),
-                                  ),
-                                ] else
-                                  const SizedBox(height: 6),
-                              ],
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      const Text('Tổng cộng', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                                      Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: Color(0xFF2563EB))),
-                                    ],
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: SizedBox(
-                                      height: isWide ? 40 : 42,
-                                      child: FilledButton(
-                                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
-                                        onPressed: _posCart.isEmpty ? null : () => _submitPosOrder(total),
-                                        child: Text(_editingOrder != null ? 'Lưu đơn' : 'Tạo đơn', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (_posCustCtrl.text.trim().isNotEmpty)
-                                Align(
-                                  alignment: Alignment.centerLeft,
-                                  heightFactor: 1.0,
-                                  child: GestureDetector(
-                                    onTap: () => setState(() => _posCustCtrl.clear()),
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(top: 5),
-                                      child: Text('👤 ${_posCustCtrl.text.trim()} ✕', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF2563EB))),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
+                      child: buildCartCard(),
                     ),
                   ],
                 );
