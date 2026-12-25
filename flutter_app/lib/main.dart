@@ -3305,7 +3305,7 @@ class _HomePageState extends State<HomePage> {
 
   String _classifyPosInputOffline(String raw) {
     final trimmed = raw.trim();
-    final norm = _normCmd(trimmed);
+    final norm = stripDiacritics(trimmed.toLowerCase());
     final words = norm.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
     if (words.isEmpty) return 'ambiguous';
 
