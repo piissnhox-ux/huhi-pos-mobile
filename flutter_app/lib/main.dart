@@ -1752,8 +1752,8 @@ class _HomePageState extends State<HomePage> {
   // ==========================================
   // TAB 1: ĐƠN HÀNG (Knote Orders + Bếp)
   // ==========================================
-  Future<void> _showLiquidGlassSheet(Widget child) async {
-    await showModalBottomSheet(
+  Future<T?> _showLiquidGlassSheet<T>(Widget child, {double opacity = 0.70}) {
+    return showModalBottomSheet<T>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -1761,7 +1761,7 @@ class _HomePageState extends State<HomePage> {
         final isDarkSheet = Theme.of(ctx).brightness == Brightness.dark;
         final dpr = MediaQuery.devicePixelRatioOf(ctx);
         final sz = MediaQuery.sizeOf(ctx);
-        final sheetH = sz.height * 0.55;
+        final sheetH = sz.height * 0.65;
         final prog = kLiquidGlassProgram;
         final ImageFilter glassFilter;
         if (prog != null) {
@@ -1770,7 +1770,7 @@ class _HomePageState extends State<HomePage> {
           shader.setFloat(3, (sz.height - sheetH) * dpr);
           shader.setFloat(4, sz.width * dpr);
           shader.setFloat(5, sheetH * dpr);
-          shader.setFloat(6, 0.70);
+          shader.setFloat(6, opacity);
           shader.setFloat(7, isDarkSheet ? 1.0 : 0.0);
           shader.setFloat(8, dpr);
           glassFilter = ImageFilter.shader(shader);
@@ -1782,10 +1782,10 @@ class _HomePageState extends State<HomePage> {
           child: BackdropFilter(
             filter: glassFilter,
             child: Container(
-              constraints: BoxConstraints(maxHeight: sz.height * 0.78),
+              constraints: BoxConstraints(maxHeight: sz.height * 0.85),
               decoration: BoxDecoration(
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-                color: (isDarkSheet ? const Color(0xFF0F172A) : Colors.white).withOpacity(0.70),
+                color: (isDarkSheet ? const Color(0xFF0F172A) : Colors.white).withOpacity(opacity),
                 border: Border(
                   top: BorderSide(
                     color: isDarkSheet ? Colors.white.withOpacity(0.22) : Colors.white.withOpacity(0.82),
@@ -1798,6 +1798,272 @@ class _HomePageState extends State<HomePage> {
           ),
         );
       },
+    );
+  }
+
+  Future<DateTimeRange?> _pickKnoteDateRange(BuildContext hostContext, {DateTimeRange? initial}) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    DateTime start = initial != null ? DateTime(initial.start.year, initial.start.month, initial.start.day) : today.subtract(const Duration(days: 6));
+    DateTime? end = initial != null ? DateTime(initial.end.year, initial.end.month, initial.end.day) : today;
+    DateTime viewMonth = DateTime((end ?? start).year, (end ?? start).month, 1);
+    bool pickingYear = false;
+    String fmtD(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+    bool sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+
+    return _showLiquidGlassSheet<DateTimeRange>(
+      StatefulBuilder(
+        builder: (ctx, setS) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          final pillBg = isDark ? const Color(0xFF1E293B).withOpacity(0.85) : const Color(0xFFF1F5F9).withOpacity(0.90);
+          final bandBg = isDark ? const Color(0xFF1E3A5F).withOpacity(0.55) : const Color(0xFFEFF3F8);
+          final subText = isDark ? Colors.white60 : const Color(0xFF64748B);
+          final daysInMonth = DateUtils.getDaysInMonth(viewMonth.year, viewMonth.month);
+          final firstWeekdayOffset = viewMonth.weekday % 7; // Sunday = 0, Monday = 1, ...
+          final totalCells = ((firstWeekdayOffset + daysInMonth + 6) ~/ 7) * 7;
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 10, 18, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: BoxDecoration(color: subText.withOpacity(0.35), borderRadius: BorderRadius.circular(99)),
+                ),
+                Row(
+                  children: [
+                    const Expanded(child: Text('Chọn khoảng thời gian', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => Navigator.pop(ctx),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: pillBg),
+                        child: Icon(Icons.close, size: 18, color: isDark ? Colors.white70 : const Color(0xFF475569)),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  decoration: BoxDecoration(color: pillBg, borderRadius: BorderRadius.circular(14)),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text('Từ  ', style: TextStyle(fontSize: 14, color: subText)),
+                      Text(fmtD(start), style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+                      Text('   đến   ', style: TextStyle(fontSize: 14, color: subText)),
+                      Text(fmtD(end ?? start), style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => setS(() {
+                        if (pickingYear) {
+                          viewMonth = DateTime(viewMonth.year - 1, viewMonth.month, 1);
+                        } else {
+                          viewMonth = DateTime(viewMonth.year, viewMonth.month - 1, 1);
+                        }
+                      }),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: pillBg),
+                        child: const Icon(Icons.chevron_left, size: 20),
+                      ),
+                    ),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => setS(() => pickingYear = !pickingYear),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('Tháng ${viewMonth.month}, ${viewMonth.year}', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700)),
+                            const SizedBox(width: 4),
+                            Icon(pickingYear ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down, size: 18),
+                          ],
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => setS(() {
+                        if (pickingYear) {
+                          viewMonth = DateTime(viewMonth.year + 1, viewMonth.month, 1);
+                        } else {
+                          viewMonth = DateTime(viewMonth.year, viewMonth.month + 1, 1);
+                        }
+                      }),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: pillBg),
+                        child: const Icon(Icons.chevron_right, size: 20),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (pickingYear)
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: 21,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 3,
+                      childAspectRatio: 2.35,
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 12,
+                    ),
+                    itemBuilder: (_, idx) {
+                      final yr = 2018 + idx;
+                      final selected = yr == viewMonth.year;
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () => setS(() {
+                          viewMonth = DateTime(yr, viewMonth.month, 1);
+                          pickingYear = false;
+                        }),
+                        child: Container(
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            color: selected ? const Color(0xFF2563EB) : Colors.transparent,
+                          ),
+                          child: Text(
+                            '$yr',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                              color: selected ? Colors.white : null,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  )
+                else ...[
+                  Row(
+                    children: [
+                      for (final w in ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'])
+                        Expanded(
+                          child: Center(
+                            child: Text(w, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: subText)),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  for (int row = 0; row < totalCells ~/ 7; row++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        children: [
+                          for (int col = 0; col < 7; col++)
+                            Expanded(
+                              child: Builder(
+                                builder: (_) {
+                                  final cellIndex = row * 7 + col;
+                                  final dayNum = cellIndex - firstWeekdayOffset + 1;
+                                  if (dayNum < 1 || dayNum > daysInMonth) {
+                                    return const SizedBox(height: 40);
+                                  }
+                                  final cellDate = DateTime(viewMonth.year, viewMonth.month, dayNum);
+                                  final effEnd = end ?? start;
+                                  final isStart = sameDay(cellDate, start);
+                                  final isEnd = sameDay(cellDate, effEnd);
+                                  final isEndpoint = isStart || isEnd;
+                                  final inRange = !cellDate.isBefore(start) && !cellDate.isAfter(effEnd);
+                                  final isToday = sameDay(cellDate, today);
+
+                                  return GestureDetector(
+                                    onTap: () {
+                                      setS(() {
+                                        if (end != null) {
+                                          start = cellDate;
+                                          end = null;
+                                        } else if (cellDate.isBefore(start)) {
+                                          end = start;
+                                          start = cellDate;
+                                        } else {
+                                          end = cellDate;
+                                        }
+                                      });
+                                    },
+                                    child: Container(
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        color: inRange && !sameDay(start, effEnd) ? bandBg : Colors.transparent,
+                                        borderRadius: BorderRadius.horizontal(
+                                          left: isStart ? const Radius.circular(999) : Radius.zero,
+                                          right: isEnd ? const Radius.circular(999) : Radius.zero,
+                                        ),
+                                      ),
+                                      alignment: Alignment.center,
+                                      child: Container(
+                                        width: 38,
+                                        height: 38,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: isEndpoint ? const Color(0xFF2563EB) : Colors.transparent,
+                                          border: !isEndpoint && isToday
+                                              ? Border.all(color: const Color(0xFF2563EB), width: 1.4)
+                                              : null,
+                                        ),
+                                        child: Text(
+                                          '$dayNum',
+                                          style: TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: isEndpoint || isToday ? FontWeight.w700 : FontWeight.w500,
+                                            color: isEndpoint ? Colors.white : null,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  height: 48,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF2563EB),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                    ),
+                    onPressed: () {
+                      final finalEnd = end ?? start;
+                      Navigator.pop(ctx, DateTimeRange(start: start, end: finalEnd));
+                    },
+                    child: const Text('Xác nhận', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+      opacity: 0.80,
     );
   }
 
@@ -1915,15 +2181,7 @@ class _HomePageState extends State<HomePage> {
                   options: periodOpts,
                   onChanged: (v) async {
                     if (v == 'custom') {
-                      final now = DateTime.now();
-                      final picked = await showDateRangePicker(
-                        context: context,
-                        firstDate: DateTime(2025, 1, 1),
-                        lastDate: now.add(const Duration(days: 1)),
-                        initialDateRange: DateTimeRange(start: now.subtract(const Duration(days: 6)), end: now),
-                        helpText: 'Chọn khoảng ngày',
-                        saveText: 'Áp dụng',
-                      );
+                      final picked = await _pickKnoteDateRange(context);
                       if (picked == null) return;
                       setState(() => _kdsPeriod = 'custom');
                       await _loadRangeOrders('custom', customRange: picked);
@@ -3051,15 +3309,7 @@ class _HomePageState extends State<HomePage> {
                 onTap: () async {
                   Navigator.pop(context);
                   if (o.$1 == 'custom') {
-                    final now = DateTime.now();
-                    final picked = await showDateRangePicker(
-                      context: context,
-                      firstDate: DateTime(2025, 1, 1),
-                      lastDate: now.add(const Duration(days: 1)),
-                      initialDateRange: _revCustomRange ?? DateTimeRange(start: now.subtract(const Duration(days: 6)), end: now),
-                      helpText: 'Chọn khoảng ngày',
-                      saveText: 'Áp dụng',
-                    );
+                    final picked = await _pickKnoteDateRange(context, initial: _revCustomRange);
                     if (picked == null) return;
                     setState(() {
                       _revCustomRange = picked;
@@ -3365,15 +3615,7 @@ class _HomePageState extends State<HomePage> {
 
           Future<void> selectPeriod(String p) async {
             if (p == 'custom') {
-              final now = DateTime.now();
-              final picked = await showDateRangePicker(
-                context: ctx,
-                firstDate: DateTime(2025, 1, 1),
-                lastDate: now.add(const Duration(days: 1)),
-                initialDateRange: customRange ?? DateTimeRange(start: now.subtract(const Duration(days: 6)), end: now),
-                helpText: 'Chọn khoảng ngày',
-                saveText: 'Áp dụng',
-              );
+              final picked = await _pickKnoteDateRange(ctx, initial: customRange);
               if (picked == null) return;
               customRange = picked;
             }
