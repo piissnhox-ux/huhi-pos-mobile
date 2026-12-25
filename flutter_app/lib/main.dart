@@ -1512,39 +1512,22 @@ class _HomePageState extends State<HomePage> {
           orElse: () => null,
         );
     final isDarkPopup = Theme.of(context).brightness == Brightness.dark;
-    final dpr = MediaQuery.devicePixelRatioOf(context);
-    final screenSize = MediaQuery.sizeOf(context);
-    final topPad = MediaQuery.of(context).padding.top + 8;
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _bankPopupKey.currentContext;
-      if (ctx == null) return;
-      final box = ctx.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) return;
-      final pos = box.localToGlobal(Offset.zero);
-      final rectPx = Rect.fromLTWH(pos.dx * dpr, pos.dy * dpr, box.size.width * dpr, box.size.height * dpr);
-      if (_bankPopupRectPx == null ||
-          (_bankPopupRectPx!.left - rectPx.left).abs() > 1.0 ||
-          (_bankPopupRectPx!.top - rectPx.top).abs() > 1.0 ||
-          (_bankPopupRectPx!.width - rectPx.width).abs() > 1.0 ||
-          (_bankPopupRectPx!.height - rectPx.height).abs() > 1.0) {
-        if (mounted) setState(() => _bankPopupRectPx = rectPx);
-      }
-    });
-
-    final glassFilter = ImageFilter.blur(sigmaX: 24, sigmaY: 24);
+    final glassFilter = ImageFilter.blur(sigmaX: 30, sigmaY: 30);
 
     final titleColor = isDarkPopup ? const Color(0xFFDCFCE7) : const Color(0xFF166534);
     final subColor = isDarkPopup ? const Color(0xFFBBF7D0) : const Color(0xFF14532D);
 
     return ValueListenableBuilder<double>(
       valueListenable: kPopupGlassOpacity,
-      builder: (_, fixedAlpha, __) => TweenAnimationBuilder<double>(
+      builder: (_, rawAlpha, __) {
+        final fixedAlpha = (rawAlpha + 0.18).clamp(0.48, 0.90);
+        return TweenAnimationBuilder<double>(
       key: ValueKey('bank_anim_${ev['id']}'),
       tween: Tween(begin: 0.0, end: 1.0),
       duration: const Duration(milliseconds: 480),
       curve: Curves.easeOutBack,
       builder: (_, t, child) {
+        if (t >= 0.999) return child!;
         final op = t.clamp(0.0, 1.0);
         final dy = -78.0 * (1.0 - t);
         final sc = 0.90 + 0.10 * t;
@@ -1565,7 +1548,6 @@ class _HomePageState extends State<HomePage> {
           direction: DismissDirection.horizontal,
           onDismissed: (_) => _closeBankPopup(),
           child: Container(
-          key: _bankPopupKey,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
             boxShadow: [
@@ -1636,7 +1618,8 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     ),
-    ),
+    );
+      },
     );
   }
 
@@ -3735,6 +3718,7 @@ class _HomePageState extends State<HomePage> {
               'icon': 'https://huhi-pos.web.app/images/icon-192.png',
               'sound': sound,
               'group': 'huhi',
+              'level': 'timeSensitive',
               'url': deepUrl,
             },
           );
