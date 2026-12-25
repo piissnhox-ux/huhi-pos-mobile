@@ -3449,10 +3449,15 @@ class _HomePageState extends State<HomePage> {
         );
         final req = await client.postUrl(uri).timeout(const Duration(seconds: 4));
         req.headers.set('Content-Type', 'application/json');
-        final prompt = 'Phân loại chuỗi nhập cho đơn quán ăn Việt Nam: "$txt"\n'
+        req.headers.set('x-goog-api-key', _geminiApiKey.trim());
+        final prompt = 'Phân loại và tách chuỗi nhập cho đơn quán ăn Việt Nam: "$txt"\n'
             'Trả về JSON duy nhất: {"type":"customer"|"note"|"both"|"ambiguous","customer":"...","note":"..."}\n'
-            'Quy tắc: Giữ nguyên xưng hô (Anh, Chị, Em, Cô, Chú, Bác, Bé, Bạn...) trong customer, KHÔNG được cắt bỏ. '
-            'Nếu là tên người -> customer; nếu là yêu cầu món/giao hàng -> note; nếu có cả hai -> both; nếu không chắc -> ambiguous.';
+            'Quy tắc:\n'
+            '- Giữ nguyên xưng hô (Anh, Chị, Em, Cô, Chú, Bác, Bé, Bạn...) trong customer, KHÔNG được cắt bỏ.\n'
+            '- Nếu vừa có tên người vừa có yêu cầu (vd: "duy không ăn hành", "chị hoa ít cay") -> type="both", tách customer="duy", note="không ăn hành".\n'
+            '- Nếu chỉ là tên người (vd: "Bơ", "Chị Hoa", "Mai Ơi Mai") -> type="customer".\n'
+            '- Nếu chỉ là yêu cầu món/giao hàng (vd: "ít cay", "không hành", "giao 5h") -> type="note".\n'
+            '- Nếu thực sự không chắc -> type="ambiguous".';
         req.add(utf8.encode(jsonEncode({
           'contents': [
             {
@@ -3482,7 +3487,12 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() => _posAiBusy = false);
     }
 
-    type ??= _classifyPosInputOffline(txt);
+    if (type == null) {
+      final off = _classifyPosInputOffline(txt);
+      type = off['type'];
+      custVal = off['customer'] ?? txt;
+      noteVal = off['note'] ?? txt;
+    }
 
     if (type == 'customer') {
       setState(() {
@@ -3545,12 +3555,13 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  String _classifyPosInputOffline(String raw) {
+  Map<String, String> _classifyPosInputOffline(String raw) {
     final trimmed = raw.trim();
     final rawLower = trimmed.toLowerCase();
     final norm = stripDiacritics(rawLower);
+    final rawWords = trimmed.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
     final words = norm.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
-    if (words.isEmpty) return 'ambiguous';
+    if (words.isEmpty) return {'type': 'ambiguous', 'customer': trimmed, 'note': trimmed};
 
     const noteKeywords = {
       'cay', 'hanh', 'toi', 'ot', 'da', 'duong', 'sua', 'nuoc', 'tuong', 'mam',
@@ -3560,20 +3571,54 @@ class _HomePageState extends State<HomePage> {
       'dua', 'truoc', 'sau', 'luc', 'gio', 'phut', 'tac', 'chanh', 'bot', 'cham',
       'trung', 'xien', 'chien', 'hap', 'lac', 'dau',
     };
-    if (RegExp(r'\d').hasMatch(norm)) return 'note';
-    if (RegExp(r'\bbỏ\b').hasMatch(rawLower) || RegExp(r'\bphô mai\b').hasMatch(rawLower)) return 'note';
-    if (words.any((w) => noteKeywords.contains(w)) && words.length > 1) return 'note';
-    if (words.length == 1 && noteKeywords.contains(words.first)) return 'note';
-
+    const noteStarters = {
+      'khong', 'ko', 'it', 'nhieu', 'them', 'lay', 'ship', 'giao', 'rieng', 'chung', 'mang', 'doi', 'cho',
+    };
     const honorifics = {'anh', 'chi', 'em', 'co', 'chu', 'bac', 'be', 'ban', 'ong', 'ba'};
+
+    if (words.length >= 2 && !noteKeywords.contains(words.first) && rawWords.first.toLowerCase() != 'bỏ') {
+      int splitIdx = -1;
+      for (int i = 1; i < words.length && i <= 3; i++) {
+        if (noteStarters.contains(words[i]) || rawWords[i].toLowerCase() == 'bỏ') {
+          splitIdx = i;
+          break;
+        }
+      }
+      if (splitIdx >= 1) {
+        final prefixRaw = rawWords.sublist(0, splitIdx).join(' ');
+        final prefixNorm = words.sublist(0, splitIdx).join(' ');
+        final prefixLetters = RegExp(r'^[a-z\s]+$').hasMatch(prefixNorm);
+        final knownCust = _lookupSmartMemory(prefixRaw) == 'customer';
+        final hasHon = honorifics.contains(words.first) && splitIdx >= 2;
+        if (knownCust || hasHon || (splitIdx == 1 && prefixLetters)) {
+          return {
+            'type': 'both',
+            'customer': prefixRaw,
+            'note': rawWords.sublist(splitIdx).join(' '),
+          };
+        }
+      }
+    }
+
+    if (RegExp(r'\d').hasMatch(norm)) return {'type': 'note', 'customer': '', 'note': trimmed};
+    if (RegExp(r'\bbỏ\b').hasMatch(rawLower) || RegExp(r'\bphô mai\b').hasMatch(rawLower)) {
+      return {'type': 'note', 'customer': '', 'note': trimmed};
+    }
+    if (words.any((w) => noteKeywords.contains(w)) && words.length > 1) {
+      return {'type': 'note', 'customer': '', 'note': trimmed};
+    }
+    if (words.length == 1 && noteKeywords.contains(words.first)) {
+      return {'type': 'note', 'customer': '', 'note': trimmed};
+    }
+
     final pureLetters = RegExp(r'^[a-z\s]+$').hasMatch(norm);
     if (pureLetters && honorifics.contains(words.first) && words.length >= 2 && words.length <= 4) {
-      return 'customer';
+      return {'type': 'customer', 'customer': trimmed, 'note': ''};
     }
     if (pureLetters && words.length <= 2 && trimmed.length <= 16) {
-      return 'customer';
+      return {'type': 'customer', 'customer': trimmed, 'note': ''};
     }
-    return 'ambiguous';
+    return {'type': 'ambiguous', 'customer': trimmed, 'note': trimmed};
   }
 
   Future<void> _onTapPosItem(MenuItemData item) async {
