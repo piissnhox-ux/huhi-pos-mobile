@@ -3258,10 +3258,10 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _openTopItemsSheet() async {
     String period = _revPeriod;
-    DateTimeRange? customRange;
+    DateTimeRange? customRange = _revCustomRange;
     List<Map<String, dynamic>> sheetOrders = period == 'today'
         ? List<Map<String, dynamic>>.from(_orders)
-        : List<Map<String, dynamic>>.from(_rangeOrders);
+        : List<Map<String, dynamic>>.from(_revRangeOrders);
     bool loading = false;
 
     String fmtIso(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
