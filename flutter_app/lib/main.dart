@@ -1132,6 +1132,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final titles = ['Tổng quan', 'Đơn hàng', _editingOrder != null ? 'Sửa đơn #${_editingOrder!['orderCode']}' : 'Tạo đơn', 'Thực đơn', 'Nhiều hơn'];
+    final kbOpen = MediaQuery.of(context).viewInsets.bottom > 100;
 
     return Scaffold(
       extendBody: true,
@@ -1249,7 +1250,7 @@ class _HomePageState extends State<HomePage> {
                     children: [
                       _buildOverviewTab(isDark),
                       _buildKdsTab(isDark),
-                      _buildPosTab(isDark),
+                      _buildPosTab(isDark, kbOpen: kbOpen),
                       _buildMenuEditorTab(isDark),
                       _buildMoreTab(isDark),
                     ],
@@ -2608,7 +2609,7 @@ class _HomePageState extends State<HomePage> {
     });
   }
 
-  Widget _buildPosTab(bool isDark) {
+  Widget _buildPosTab(bool isDark, {bool kbOpen = false}) {
     final baseCats = _mergedCategories();
     final soldCounts = <String, int>{};
     for (final o in [..._orders, ..._rangeOrders]) {
@@ -2651,8 +2652,8 @@ class _HomePageState extends State<HomePage> {
     final screenSz = MediaQuery.of(context).size;
     final isLandscape = MediaQuery.of(context).orientation == Orientation.landscape;
     final isCompactLandscape = isLandscape && screenSz.height < 550;
-    final bottomPad = MediaQuery.of(context).viewInsets.bottom > 0
-        ? 14.0
+    final bottomPad = kbOpen
+        ? 18.0
         : (isCompactLandscape ? 70.0 : 88.0 + MediaQuery.of(context).padding.bottom * 0.45);
 
     return Padding(
@@ -2899,15 +2900,16 @@ class _HomePageState extends State<HomePage> {
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {
-                final kbOpen = MediaQuery.of(context).viewInsets.bottom > 100;
                 final isWide = isLandscape;
                 final cols = isWide ? 4 : 3;
                 final cardH = isWide ? 46.0 : 56.0;
                 final avail = box.maxHeight;
-                final minMenuH = isWide ? (avail >= 280 ? 102.0 : 54.0) : 155.0;
+                final minMenuH = kbOpen
+                    ? 58.0
+                    : (isWide ? (avail >= 280 ? 102.0 : 54.0) : 155.0);
                 final maxCartH = avail >= 260
                     ? (avail - 6 - minMenuH).clamp(130.0, avail - 6)
-                    : (avail - 6 - (isWide ? 52.0 : 0.0)).clamp(90.0, avail);
+                    : (avail - 6 - (kbOpen ? 58.0 : (isWide ? 52.0 : 0.0))).clamp(92.0, avail);
                 final faintDividerColor = isDark ? Colors.white12 : const Color(0xFFE2E8F0);
 
                 Widget buildCartLines() {
@@ -3118,7 +3120,7 @@ class _HomePageState extends State<HomePage> {
                                       ),
                                     ),
                                   ),
-                                  if (_shopTables.isNotEmpty)
+                                  if (!kbOpen && _shopTables.isNotEmpty)
                                     Expanded(
                                       flex: 10,
                                       child: Container(
@@ -3136,12 +3138,12 @@ class _HomePageState extends State<HomePage> {
                           ] else ...[
                             if (_posCart.isNotEmpty) Flexible(child: buildCartLines()),
                             buildBadges(),
-                            if (_shopTables.isNotEmpty) ...[
+                            if (!kbOpen && _shopTables.isNotEmpty) ...[
                               if (_posCart.isNotEmpty || _posShippingFee > 0 || _posDiscount > 0 || _posOrderNote.isNotEmpty)
                                 Divider(height: 12, thickness: 0.8, color: faintDividerColor),
                               Padding(
-                                padding: EdgeInsets.only(bottom: kbOpen ? 4 : 6),
-                                child: buildTableChips(maxH: kbOpen ? 36 : 68),
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: buildTableChips(maxH: 68),
                               ),
                             ] else
                               const SizedBox(height: 6),
@@ -3149,6 +3151,29 @@ class _HomePageState extends State<HomePage> {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
+                              if (_posCustCtrl.text.trim().isNotEmpty) ...[
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 100),
+                                  child: GestureDetector(
+                                    onTap: () => setState(() => _posCustCtrl.clear()),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                                      decoration: BoxDecoration(
+                                        color: isDark ? const Color(0xFF1E3A5F) : const Color(0xFFEFF6FF),
+                                        borderRadius: BorderRadius.circular(10),
+                                        border: Border.all(color: isDark ? const Color(0xFF3B82F6).withOpacity(0.4) : const Color(0xFFBFDBFE)),
+                                      ),
+                                      child: Text(
+                                        '👤 ${_posCustCtrl.text.trim()} ✕',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF2563EB)),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                              ],
                               Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -3169,18 +3194,6 @@ class _HomePageState extends State<HomePage> {
                               ),
                             ],
                           ),
-                          if (_posCustCtrl.text.trim().isNotEmpty)
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              heightFactor: 1.0,
-                              child: GestureDetector(
-                                onTap: () => setState(() => _posCustCtrl.clear()),
-                                child: Padding(
-                                  padding: const EdgeInsets.only(top: 5),
-                                  child: Text('👤 ${_posCustCtrl.text.trim()} ✕', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF2563EB))),
-                                ),
-                              ),
-                            ),
                         ],
                       ),
                     ),
