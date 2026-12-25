@@ -2778,17 +2778,42 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 6),
             SizedBox(
               width: double.infinity,
-              child: FilledButton.tonalIcon(
-                onPressed: () {
-                  final txt = _posSearch.trim();
-                  setState(() {
-                    _posOrderNote = _posOrderNote.isEmpty ? txt : '$_posOrderNote; $txt';
-                    _posSearch = '';
-                    _posSearchCtrl.clear();
-                  });
-                },
-                icon: const Icon(Icons.edit_note_rounded, size: 18),
-                label: Text('Lưu vào ghi chú đơn: "${_posSearch.trim()}"', maxLines: 1, overflow: TextOverflow.ellipsis),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () {
+                        final txt = _posSearch.trim();
+                        setState(() {
+                          _posOrderNote = _posOrderNote.isEmpty ? txt : '$_posOrderNote; $txt';
+                          _posSearch = '';
+                          _posSearchCtrl.clear();
+                        });
+                      },
+                      icon: const Icon(Icons.edit_note_rounded, size: 17),
+                      label: Text('Ghi chú: "${_posSearch.trim()}"', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: isDark ? const Color(0xFF1E3A5F) : const Color(0xFFDBEAFE),
+                        foregroundColor: isDark ? Colors.white : const Color(0xFF1D4ED8),
+                      ),
+                      onPressed: () {
+                        final txt = _posSearch.trim();
+                        setState(() {
+                          _posCustCtrl.text = txt;
+                          _posSearch = '';
+                          _posSearchCtrl.clear();
+                        });
+                      },
+                      icon: const Icon(Icons.person_outline_rounded, size: 17),
+                      label: Text('Tên khách: "${_posSearch.trim()}"', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -2881,7 +2906,7 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   if (_posCart.isNotEmpty)
                     ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.25),
+                      constraints: const BoxConstraints(maxHeight: 88),
                       child: ListView.builder(
                         shrinkWrap: true,
                         itemCount: _posCart.length,
@@ -2899,7 +2924,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                       ),
                     ),
-                  if (_posShippingFee > 0 || _posDiscount > 0 || _posOrderNote.isNotEmpty)
+                  if (_posShippingFee > 0 || _posDiscount > 0 || _posOrderNote.isNotEmpty || _posCustCtrl.text.trim().isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Column(
@@ -2914,6 +2939,14 @@ class _HomePageState extends State<HomePage> {
                                 if (_posDiscount > 0)
                                   GestureDetector(onTap: () => setState(() => _posDiscount = 0), child: Text('Giảm: -${fmtVnd(_posDiscount)} ✕', style: const TextStyle(fontSize: 11.5, color: Colors.red))),
                               ],
+                            ),
+                          if (_posCustCtrl.text.trim().isNotEmpty)
+                            GestureDetector(
+                              onTap: () => setState(() => _posCustCtrl.clear()),
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text('👤 Khách: ${_posCustCtrl.text.trim()} ✕', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFF2563EB))),
+                              ),
                             ),
                           if (_posOrderNote.isNotEmpty)
                             GestureDetector(
@@ -2930,62 +2963,61 @@ class _HomePageState extends State<HomePage> {
                   if (_shopTables.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
-                      child: SizedBox(
-                        height: 32,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ChoiceChip(
-                                label: const Text('Tại quầy', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
-                                selected: _posTableName.isEmpty,
-                                visualDensity: VisualDensity.compact,
-                                onSelected: (_) => setState(() => _posTableName = ''),
-                              ),
-                            ),
-                            for (final t in _shopTables)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: ChoiceChip(
-                                  label: Text('#$t', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: _posTableName == t ? Colors.white : const Color(0xFFD97706))),
-                                  selected: _posTableName == t,
-                                  selectedColor: const Color(0xFFF59E0B),
-                                  visualDensity: VisualDensity.compact,
-                                  onSelected: (_) => setState(() => _posTableName = t),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 68),
+                          child: SingleChildScrollView(
+                            child: Wrap(
+                              spacing: 5,
+                              runSpacing: 4,
+                              children: [
+                                ChoiceChip(
+                                  label: const Text('Tại quầy', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                  selected: _posTableName.isEmpty,
+                                  labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  visualDensity: const VisualDensity(horizontal: -2, vertical: -4),
+                                  onSelected: (_) => setState(() => _posTableName = ''),
                                 ),
-                              ),
-                          ],
+                                for (final t in _shopTables)
+                                  ChoiceChip(
+                                    label: Text('#$t', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: _posTableName == t ? Colors.white : const Color(0xFFD97706))),
+                                    selected: _posTableName == t,
+                                    selectedColor: const Color(0xFFF59E0B),
+                                    labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+                                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    visualDensity: const VisualDensity(horizontal: -2, vertical: -4),
+                                    onSelected: (_) => setState(() => _posTableName = t),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _posCustCtrl,
-                          decoration: InputDecoration(
-                            hintText: 'Tên khách...',
-                            filled: true,
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
                       Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: Color(0xFF2563EB))),
-                          const Text('Tổng cộng', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                          const Text('Tổng cộng', style: TextStyle(fontSize: 11, color: Colors.grey)),
+                          Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: Color(0xFF2563EB))),
                         ],
                       ),
-                      const SizedBox(width: 8),
-                      FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
-                        onPressed: _posCart.isEmpty ? null : () => _submitPosOrder(total),
-                        child: Text(_editingOrder != null ? 'Lưu' : 'Tạo đơn'),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: SizedBox(
+                          height: 42,
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+                            onPressed: _posCart.isEmpty ? null : () => _submitPosOrder(total),
+                            child: Text(_editingOrder != null ? 'Lưu đơn' : 'Tạo đơn', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
+                          ),
+                        ),
                       ),
                     ],
                   ),
