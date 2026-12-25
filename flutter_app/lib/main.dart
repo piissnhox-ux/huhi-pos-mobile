@@ -30,6 +30,7 @@ const List<String> kStaffEmails = [
 final FlutterLocalNotificationsPlugin kNotif = FlutterLocalNotificationsPlugin();
 final ValueNotifier<ThemeMode> kThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
 final ValueNotifier<double> kGlassOpacity = ValueNotifier<double>(0.04);
+final ValueNotifier<double> kPopupGlassOpacity = ValueNotifier<double>(0.60);
 FragmentProgram? kLiquidGlassProgram;
 
 FirebaseOptions get _firebaseOptions {
@@ -63,6 +64,8 @@ Future<void> main() async {
     else if (savedTheme == 'system') kThemeMode.value = ThemeMode.system;
     final savedOpacity = prefs.getDouble('huhi_glass_opacity');
     if (savedOpacity != null) kGlassOpacity.value = savedOpacity.clamp(0.01, 0.45);
+    final savedPopupOpacity = prefs.getDouble('huhi_popup_glass_opacity');
+    if (savedPopupOpacity != null) kPopupGlassOpacity.value = savedPopupOpacity.clamp(0.10, 0.95);
   } catch (_) {}
   try {
     if (ImageFilter.isShaderFilterSupported) {
@@ -1456,7 +1459,7 @@ class _HomePageState extends State<HomePage> {
 
     final fallbackRectPx = Rect.fromLTWH(12 * dpr, topPad * dpr, (screenSize.width - 24) * dpr, 76 * dpr);
     final popupRectPx = _bankPopupRectPx ?? fallbackRectPx;
-    const double fixedAlpha = 0.60;
+    final double fixedAlpha = kPopupGlassOpacity.value;
     final prog = kLiquidGlassProgram;
     final ImageFilter glassFilter;
     if (prog != null) {
@@ -1752,7 +1755,8 @@ class _HomePageState extends State<HomePage> {
   // ==========================================
   // TAB 1: ĐƠN HÀNG (Knote Orders + Bếp)
   // ==========================================
-  Future<T?> _showLiquidGlassSheet<T>(Widget child, {double opacity = 0.60}) {
+  Future<T?> _showLiquidGlassSheet<T>(Widget child, {double? opacity}) {
+    final effectiveOpacity = opacity ?? kPopupGlassOpacity.value;
     return showModalBottomSheet<T>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -1769,7 +1773,7 @@ class _HomePageState extends State<HomePage> {
               constraints: BoxConstraints(maxHeight: sz.height * 0.85),
               decoration: BoxDecoration(
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-                color: (isDarkSheet ? const Color(0xFF0F172A) : Colors.white).withOpacity(opacity),
+                color: (isDarkSheet ? const Color(0xFF0F172A) : Colors.white).withOpacity(effectiveOpacity),
                 border: Border(
                   top: BorderSide(
                     color: isDarkSheet ? Colors.white.withOpacity(0.22) : Colors.white.withOpacity(0.82),
@@ -2047,7 +2051,6 @@ class _HomePageState extends State<HomePage> {
           );
         },
       ),
-      opacity: 0.60,
     );
   }
 
@@ -4586,6 +4589,35 @@ class _HomePageState extends State<HomePage> {
                               try {
                                 final prefs = await SharedPreferences.getInstance();
                                 await prefs.setDouble('huhi_glass_opacity', v);
+                              } catch (_) {}
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ValueListenableBuilder<double>(
+                      valueListenable: kPopupGlassOpacity,
+                      builder: (_, pAlpha, __) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text('🪟 Độ đục Popup & Bảng chọn', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+                              Text('${(pAlpha * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF2563EB))),
+                            ],
+                          ),
+                          Slider(
+                            value: pAlpha.clamp(0.10, 0.95),
+                            min: 0.10,
+                            max: 0.95,
+                            divisions: 85,
+                            onChanged: (v) => kPopupGlassOpacity.value = v,
+                            onChangeEnd: (v) async {
+                              try {
+                                final prefs = await SharedPreferences.getInstance();
+                                await prefs.setDouble('huhi_popup_glass_opacity', v);
                               } catch (_) {}
                             },
                           ),
