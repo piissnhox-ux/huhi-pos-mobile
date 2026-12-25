@@ -405,6 +405,7 @@ class _LoginPageState extends State<LoginPage> {
               ),
             ),
           ),
+          ),
         ),
       ),
     );
@@ -4764,10 +4765,12 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
       ),
       body: SingleChildScrollView(
         controller: _scrollCtrl,
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 32),
         child: RepaintBoundary(
           key: _receiptKey,
-          child: Card(
+          child: Container(
+            color: isDarkPage ? const Color(0xFF040B14) : const Color(0xFFFFFBEB),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+            child: Card(
             elevation: 14,
             shadowColor: Colors.black.withOpacity(isDarkPage ? 0.72 : 0.28),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide.none),
@@ -4786,7 +4789,14 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
                   if ((o['dayKey'] ?? '').toString().isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
-                      child: Text('Ngày: ${o['dayKey']}', style: TextStyle(fontSize: 12, color: subColor)),
+                      child: Builder(
+                        builder: (_) {
+                          final rawDay = o['dayKey'].toString();
+                          final p = rawDay.split('-');
+                          final fmtDay = p.length == 3 ? '${p[2]}-${p[1]}-${p[0]}' : rawDay;
+                          return Text('Ngày: $fmtDay', style: TextStyle(fontSize: 12, color: subColor));
+                        },
+                      ),
                     ),
                   if ((o['note'] ?? '').toString().trim().isNotEmpty)
                     Padding(
@@ -4891,6 +4901,7 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
                 ],
               ),
             ),
+          ),
           ),
         ),
       ),
