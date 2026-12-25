@@ -1532,29 +1532,14 @@ class _HomePageState extends State<HomePage> {
       }
     });
 
-    final fallbackRectPx = Rect.fromLTWH(12 * dpr, topPad * dpr, (screenSize.width - 24) * dpr, 76 * dpr);
-    final popupRectPx = _bankPopupRectPx ?? fallbackRectPx;
-    final double fixedAlpha = kPopupGlassOpacity.value;
-    final prog = kLiquidGlassProgram;
-    final ImageFilter glassFilter;
-    if (prog != null) {
-      final shader = prog.fragmentShader();
-      shader.setFloat(2, popupRectPx.left);
-      shader.setFloat(3, popupRectPx.top);
-      shader.setFloat(4, popupRectPx.width);
-      shader.setFloat(5, popupRectPx.height);
-      shader.setFloat(6, fixedAlpha);
-      shader.setFloat(7, isDarkPopup ? 1.0 : 0.0);
-      shader.setFloat(8, dpr);
-      glassFilter = ImageFilter.shader(shader);
-    } else {
-      glassFilter = ImageFilter.blur(sigmaX: 18, sigmaY: 18);
-    }
+    final glassFilter = ImageFilter.blur(sigmaX: 24, sigmaY: 24);
 
     final titleColor = isDarkPopup ? const Color(0xFFDCFCE7) : const Color(0xFF166534);
     final subColor = isDarkPopup ? const Color(0xFFBBF7D0) : const Color(0xFF14532D);
 
-    return TweenAnimationBuilder<double>(
+    return ValueListenableBuilder<double>(
+      valueListenable: kPopupGlassOpacity,
+      builder: (_, fixedAlpha, __) => TweenAnimationBuilder<double>(
       key: ValueKey('bank_anim_${ev['id']}'),
       tween: Tween(begin: 0.0, end: 1.0),
       duration: const Duration(milliseconds: 480),
@@ -1650,6 +1635,7 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
+    ),
     ),
     );
   }
