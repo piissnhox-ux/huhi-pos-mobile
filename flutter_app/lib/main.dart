@@ -1759,24 +1759,8 @@ class _HomePageState extends State<HomePage> {
       isScrollControlled: true,
       builder: (ctx) {
         final isDarkSheet = Theme.of(ctx).brightness == Brightness.dark;
-        final dpr = MediaQuery.devicePixelRatioOf(ctx);
         final sz = MediaQuery.sizeOf(ctx);
-        final sheetH = sz.height * 0.65;
-        final prog = kLiquidGlassProgram;
-        final ImageFilter glassFilter;
-        if (prog != null) {
-          final shader = prog.fragmentShader();
-          shader.setFloat(2, 0.0);
-          shader.setFloat(3, (sz.height - sheetH) * dpr);
-          shader.setFloat(4, sz.width * dpr);
-          shader.setFloat(5, sheetH * dpr);
-          shader.setFloat(6, opacity);
-          shader.setFloat(7, isDarkSheet ? 1.0 : 0.0);
-          shader.setFloat(8, dpr);
-          glassFilter = ImageFilter.shader(shader);
-        } else {
-          glassFilter = ImageFilter.blur(sigmaX: 20, sigmaY: 20);
-        }
+        final glassFilter = ImageFilter.blur(sigmaX: 22, sigmaY: 22);
         return ClipRRect(
           borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
           child: BackdropFilter(
@@ -1816,7 +1800,7 @@ class _HomePageState extends State<HomePage> {
         builder: (ctx, setS) {
           final isDark = Theme.of(ctx).brightness == Brightness.dark;
           final pillBg = isDark ? const Color(0xFF1E293B).withOpacity(0.85) : const Color(0xFFF1F5F9).withOpacity(0.90);
-          final bandBg = isDark ? const Color(0xFF1E3A5F).withOpacity(0.55) : const Color(0xFFEFF3F8);
+          final bandBg = isDark ? const Color(0xFF1D4ED8).withOpacity(0.32) : const Color(0xFFDBEAFE);
           final subText = isDark ? Colors.white60 : const Color(0xFF64748B);
           final daysInMonth = DateUtils.getDaysInMonth(viewMonth.year, viewMonth.month);
           final firstWeekdayOffset = viewMonth.weekday % 7; // Sunday = 0, Monday = 1, ...
