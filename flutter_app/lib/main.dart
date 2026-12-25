@@ -1752,6 +1752,55 @@ class _HomePageState extends State<HomePage> {
   // ==========================================
   // TAB 1: ĐƠN HÀNG (Knote Orders + Bếp)
   // ==========================================
+  Future<void> _showLiquidGlassSheet(Widget child) async {
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) {
+        final isDarkSheet = Theme.of(ctx).brightness == Brightness.dark;
+        final dpr = MediaQuery.devicePixelRatioOf(ctx);
+        final sz = MediaQuery.sizeOf(ctx);
+        final sheetH = sz.height * 0.55;
+        final prog = kLiquidGlassProgram;
+        final ImageFilter glassFilter;
+        if (prog != null) {
+          final shader = prog.fragmentShader();
+          shader.setFloat(2, 0.0);
+          shader.setFloat(3, (sz.height - sheetH) * dpr);
+          shader.setFloat(4, sz.width * dpr);
+          shader.setFloat(5, sheetH * dpr);
+          shader.setFloat(6, 0.70);
+          shader.setFloat(7, isDarkSheet ? 1.0 : 0.0);
+          shader.setFloat(8, dpr);
+          glassFilter = ImageFilter.shader(shader);
+        } else {
+          glassFilter = ImageFilter.blur(sigmaX: 20, sigmaY: 20);
+        }
+        return ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+          child: BackdropFilter(
+            filter: glassFilter,
+            child: Container(
+              constraints: BoxConstraints(maxHeight: sz.height * 0.78),
+              decoration: BoxDecoration(
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+                color: (isDarkSheet ? const Color(0xFF0F172A) : Colors.white).withOpacity(0.70),
+                border: Border(
+                  top: BorderSide(
+                    color: isDarkSheet ? Colors.white.withOpacity(0.22) : Colors.white.withOpacity(0.82),
+                    width: 1.3,
+                  ),
+                ),
+              ),
+              child: SafeArea(top: false, child: child),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildFilterDropdown({
     required bool isDark,
     required String title,
@@ -1764,33 +1813,29 @@ class _HomePageState extends State<HomePage> {
     return InkWell(
       borderRadius: BorderRadius.circular(999),
       onTap: () {
-        showModalBottomSheet(
-          context: context,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-          builder: (ctx) => SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(18, 14, 10, 14),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-                      IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
-                    ],
+        _showLiquidGlassSheet(
+          SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 14, 10, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                    IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+                  ],
+                ),
+                for (final opt in options)
+                  ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                    title: Text(opt.$2, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500)),
+                    trailing: opt.$1 == value ? const Icon(Icons.check, color: Color(0xFF2563EB)) : null,
+                    onTap: () {
+                      Navigator.pop(context);
+                      onChanged(opt.$1);
+                    },
                   ),
-                  for (final opt in options)
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-                      title: Text(opt.$2, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500)),
-                      trailing: opt.$1 == value ? const Icon(Icons.check, color: Color(0xFF2563EB)) : null,
-                      onTap: () {
-                        Navigator.pop(ctx);
-                        onChanged(opt.$1);
-                      },
-                    ),
-                ],
-              ),
+              ],
             ),
           ),
         );
@@ -2986,52 +3031,48 @@ class _HomePageState extends State<HomePage> {
       ('year', 'Năm nay'),
       ('custom', 'Tuỳ chỉnh'),
     ];
-    await showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 14, 10, 14),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  const Expanded(child: Text('Chọn thời gian', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-                  IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
-                ],
+    await _showLiquidGlassSheet(
+      SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(18, 14, 10, 14),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                const Expanded(child: Text('Chọn thời gian', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+              ],
+            ),
+            for (final o in opts)
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+                title: Text(o.$2, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500)),
+                trailing: _revPeriod == o.$1 ? const Icon(Icons.check, color: Color(0xFF2563EB)) : null,
+                onTap: () async {
+                  Navigator.pop(context);
+                  if (o.$1 == 'custom') {
+                    final now = DateTime.now();
+                    final picked = await showDateRangePicker(
+                      context: context,
+                      firstDate: DateTime(2025, 1, 1),
+                      lastDate: now.add(const Duration(days: 1)),
+                      initialDateRange: _revCustomRange ?? DateTimeRange(start: now.subtract(const Duration(days: 6)), end: now),
+                      helpText: 'Chọn khoảng ngày',
+                      saveText: 'Áp dụng',
+                    );
+                    if (picked == null) return;
+                    setState(() {
+                      _revCustomRange = picked;
+                      _revPeriod = 'custom';
+                    });
+                    await _loadRangeOrders('custom', customRange: picked, forRev: true);
+                  } else {
+                    setState(() => _revPeriod = o.$1);
+                    await _loadRangeOrders(o.$1, forRev: true);
+                  }
+                },
               ),
-              for (final o in opts)
-                ListTile(
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-                  title: Text(o.$2, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500)),
-                  trailing: _revPeriod == o.$1 ? const Icon(Icons.check, color: Color(0xFF2563EB)) : null,
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    if (o.$1 == 'custom') {
-                      final now = DateTime.now();
-                      final picked = await showDateRangePicker(
-                        context: context,
-                        firstDate: DateTime(2025, 1, 1),
-                        lastDate: now.add(const Duration(days: 1)),
-                        initialDateRange: _revCustomRange ?? DateTimeRange(start: now.subtract(const Duration(days: 6)), end: now),
-                        helpText: 'Chọn khoảng ngày',
-                        saveText: 'Áp dụng',
-                      );
-                      if (picked == null) return;
-                      setState(() {
-                        _revCustomRange = picked;
-                        _revPeriod = 'custom';
-                      });
-                      await _loadRangeOrders('custom', customRange: picked, forRev: true);
-                    } else {
-                      setState(() => _revPeriod = o.$1);
-                      await _loadRangeOrders(o.$1, forRev: true);
-                    }
-                  },
-                ),
-            ],
-          ),
+          ],
         ),
       ),
     );
