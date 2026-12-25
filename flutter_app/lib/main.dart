@@ -3726,6 +3726,7 @@ class _HomePageState extends State<HomePage> {
   static const List<String> _barkKeys = [
     'kYNK9AKiL4ZFHHArdYDKWW',
     'YBrnkvaXvFkCvVb6Q9KzWT',
+    'jdxftbaSrS2pqdgU2oAwUa',
   ];
 
   Future<void> _sendBarkPush({
