@@ -3678,6 +3678,34 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Future<void> _sendBarkPush({
+    required String title,
+    required String body,
+    String sound = 'co-don 2',
+    String orderCode = '',
+    String eventType = 'new',
+  }) async {
+    try {
+      final path = '${Uri.encodeComponent(title)}/${Uri.encodeComponent(body)}';
+      final deepUrl = orderCode.isNotEmpty
+          ? 'huhipos://order?code=${Uri.encodeComponent(orderCode)}&type=${Uri.encodeComponent(eventType)}'
+          : 'huhipos://order';
+      final uri = Uri.parse('https://api.day.app/kYNK9AKiL4ZFHHArdYDKWW/$path').replace(
+        queryParameters: {
+          'icon': 'https://huhi-pos.web.app/images/icon-192.png',
+          'sound': sound,
+          'group': 'huhi',
+          'url': deepUrl,
+        },
+      );
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+      final req = await client.getUrl(uri).timeout(const Duration(seconds: 4));
+      final res = await req.close().timeout(const Duration(seconds: 4));
+      await res.drain<void>();
+      client.close();
+    } catch (_) {}
+  }
+
   Future<void> _submitPosOrder(int total) async {
     final finalItems = _posCart.where((c) => c.id != 'gift-promo').map((c) => c.toJson()).toList();
     final subForGift = _posCart.where((c) => c.id != 'gift-promo').fold<int>(0, (s, c) => s + c.unitPrice * c.qty);
@@ -3722,6 +3750,14 @@ class _HomePageState extends State<HomePage> {
           updateData['createdAt'] = targetCreatedAt;
         }
         await FirebaseFirestore.instance.collection('orders').doc(_editingOrder!['id']).update(updateData);
+        final editCust = updateData['customerName']?.toString() ?? 'Khách lẻ';
+        _sendBarkPush(
+          title: '✏️ Sửa đơn #$editedCode',
+          body: '$editCust · ${fmtVnd(total)}',
+          sound: 'doi-mon 2',
+          orderCode: editedCode,
+          eventType: 'edit',
+        );
         if (_kdsPeriod != 'today') _loadRangeOrders(_kdsPeriod);
         setState(() {
           _editingOrder = null;
@@ -3739,6 +3775,8 @@ class _HomePageState extends State<HomePage> {
       }
 
       final code = makeOrderCode();
+      final newCust = _posCustCtrl.text.trim().isEmpty ? (_posTableName.isNotEmpty ? 'Khách lẻ' : 'Khách tại quầy') : _posCustCtrl.text.trim();
+      final newTbl = _posTableName;
       await FirebaseFirestore.instance.collection('orders').add({
         'orderCode': code,
         'source': 'pos',
@@ -3749,13 +3787,20 @@ class _HomePageState extends State<HomePage> {
         'shippingFee': _posShippingFee,
         'discount': _posDiscount,
         'totalAmount': total,
-        'customerName': _posCustCtrl.text.trim().isEmpty ? (_posTableName.isNotEmpty ? 'Khách lẻ' : 'Khách tại quầy') : _posCustCtrl.text.trim(),
-        'tableName': _posTableName,
-        'deliveryType': _posTableName.isNotEmpty ? 'dinein' : 'pickup',
+        'customerName': newCust,
+        'tableName': newTbl,
+        'deliveryType': newTbl.isNotEmpty ? 'dinein' : 'pickup',
         'note': _posOrderNote.trim(),
         'dayKey': targetDayKey,
         'createdAt': targetCreatedAt,
       });
+      _sendBarkPush(
+        title: newTbl.isNotEmpty ? '🔔 Đơn #$newTbl · #$code' : '🔔 Đơn mới #$code',
+        body: '$newCust · ${fmtVnd(total)}',
+        sound: 'co-don 2',
+        orderCode: code,
+        eventType: 'new',
+      );
       if (_kdsPeriod != 'today') _loadRangeOrders(_kdsPeriod);
       setState(() {
         _posDateOffset = 0;
