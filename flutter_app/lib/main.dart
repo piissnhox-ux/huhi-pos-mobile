@@ -1752,7 +1752,7 @@ class _HomePageState extends State<HomePage> {
   // ==========================================
   // TAB 1: ĐƠN HÀNG (Knote Orders + Bếp)
   // ==========================================
-  Future<T?> _showLiquidGlassSheet<T>(Widget child, {double opacity = 0.70}) {
+  Future<T?> _showLiquidGlassSheet<T>(Widget child, {double opacity = 0.60}) {
     return showModalBottomSheet<T>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -2047,7 +2047,7 @@ class _HomePageState extends State<HomePage> {
           );
         },
       ),
-      opacity: 0.80,
+      opacity: 0.60,
     );
   }
 
