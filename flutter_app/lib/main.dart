@@ -2841,89 +2841,99 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 6),
           Expanded(
-            child: MediaQuery.removePadding(
-              context: context,
-              removeTop: true,
-              removeBottom: true,
-              child: SingleChildScrollView(
-                padding: EdgeInsets.zero,
-                child: Column(
+            child: LayoutBuilder(
+              builder: (context, box) {
+                final avail = box.maxHeight;
+                final maxCartH = avail >= 260
+                    ? (avail - 6 - 155.0).clamp(140.0, avail - 6)
+                    : (avail - 6).clamp(100.0, avail);
+                return Column(
                   children: [
-                    for (int r = 0; r < items.length; r += 3) ...[
-                      if (r > 0) const SizedBox(height: 7),
-                      Row(
-                        children: [
-                          for (int c = 0; c < 3; c++) ...[
-                            if (c > 0) const SizedBox(width: 7),
-                            Expanded(
-                              child: (r + c < items.length)
-                                  ? Builder(builder: (_) {
-                                      final item = items[r + c];
-                                      final len = item.name.length;
-                                      final fz = len > 36 ? 10.5 : (len > 26 ? 11.5 : (len > 16 ? 12.2 : 13.0));
-                                      return SizedBox(
-                                        height: 56,
-                                        child: Card(
-                                          margin: EdgeInsets.zero,
-                                          clipBehavior: Clip.antiAlias,
-                                          child: InkWell(
-                                            onTap: () => _onTapPosItem(item),
-                                            child: Padding(
-                                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-                                              child: Center(
-                                                child: Text(
-                                                  item.name,
-                                                  maxLines: 2,
-                                                  overflow: TextOverflow.ellipsis,
-                                                  textAlign: TextAlign.center,
-                                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: fz, height: 1.15),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    })
-                                  : const SizedBox(height: 56),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Card(
-            margin: EdgeInsets.zero,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_posCart.isNotEmpty)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 88),
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: _posCart.length,
-                        itemBuilder: (_, i) => Row(
-                          children: [
-                            Expanded(
-                              child: Text('${_posCart[i].name}${_posCart[i].modifiers.isNotEmpty ? ' (${_posCart[i].modifiers.map((m) => m['name']).join(', ')})' : ''}',
-                                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                            ),
-                            IconButton(padding: EdgeInsets.zero, constraints: const BoxConstraints(), icon: const Icon(Icons.remove_circle_outline, size: 18), onPressed: () => setState(() { if (--_posCart[i].qty <= 0) _posCart.removeAt(i); })),
-                            Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text('${_posCart[i].qty}', style: const TextStyle(fontWeight: FontWeight.bold))),
-                            IconButton(padding: EdgeInsets.zero, constraints: const BoxConstraints(), icon: const Icon(Icons.add_circle_outline, size: 18), onPressed: () => setState(() => _posCart[i].qty++)),
-                            SizedBox(width: 68, child: Text(fmtVnd(_posCart[i].unitPrice * _posCart[i].qty), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5))),
-                          ],
+                    Expanded(
+                      child: MediaQuery.removePadding(
+                        context: context,
+                        removeTop: true,
+                        removeBottom: true,
+                        child: SingleChildScrollView(
+                          padding: EdgeInsets.zero,
+                          child: Column(
+                            children: [
+                              for (int r = 0; r < items.length; r += 3) ...[
+                                if (r > 0) const SizedBox(height: 7),
+                                Row(
+                                  children: [
+                                    for (int c = 0; c < 3; c++) ...[
+                                      if (c > 0) const SizedBox(width: 7),
+                                      Expanded(
+                                        child: (r + c < items.length)
+                                            ? Builder(builder: (_) {
+                                                final item = items[r + c];
+                                                final len = item.name.length;
+                                                final fz = len > 36 ? 10.5 : (len > 26 ? 11.5 : (len > 16 ? 12.2 : 13.0));
+                                                return SizedBox(
+                                                  height: 56,
+                                                  child: Card(
+                                                    margin: EdgeInsets.zero,
+                                                    clipBehavior: Clip.antiAlias,
+                                                    child: InkWell(
+                                                      onTap: () => _onTapPosItem(item),
+                                                      child: Padding(
+                                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+                                                        child: Center(
+                                                          child: Text(
+                                                            item.name,
+                                                            maxLines: 2,
+                                                            overflow: TextOverflow.ellipsis,
+                                                            textAlign: TextAlign.center,
+                                                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: fz, height: 1.15),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                );
+                                              })
+                                            : const SizedBox(height: 56),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
+                    const SizedBox(height: 6),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: maxCartH),
+                      child: Card(
+                        margin: EdgeInsets.zero,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_posCart.isNotEmpty)
+                                Flexible(
+                                  child: ListView.builder(
+                                    shrinkWrap: true,
+                                    itemCount: _posCart.length,
+                                    itemBuilder: (_, i) => Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text('${_posCart[i].name}${_posCart[i].modifiers.isNotEmpty ? ' (${_posCart[i].modifiers.map((m) => m['name']).join(', ')})' : ''}',
+                                              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                                        ),
+                                        IconButton(padding: EdgeInsets.zero, constraints: const BoxConstraints(), icon: const Icon(Icons.remove_circle_outline, size: 18), onPressed: () => setState(() { if (--_posCart[i].qty <= 0) _posCart.removeAt(i); })),
+                                        Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: Text('${_posCart[i].qty}', style: const TextStyle(fontWeight: FontWeight.bold))),
+                                        IconButton(padding: EdgeInsets.zero, constraints: const BoxConstraints(), icon: const Icon(Icons.add_circle_outline, size: 18), onPressed: () => setState(() => _posCart[i].qty++)),
+                                        SizedBox(width: 68, child: Text(fmtVnd(_posCart[i].unitPrice * _posCart[i].qty), textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5))),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                   if (_posShippingFee > 0 || _posDiscount > 0 || _posOrderNote.isNotEmpty || _posCustCtrl.text.trim().isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -3021,8 +3031,14 @@ class _HomePageState extends State<HomePage> {
                       ),
                     ],
                   ),
-                ],
+                    ],
+                  ),
+                ),
               ),
+            ),
+                  ],
+                );
+              },
             ),
           ),
         ],
