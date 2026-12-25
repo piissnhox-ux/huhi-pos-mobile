@@ -3723,6 +3723,11 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  static const List<String> _barkKeys = [
+    'kYNK9AKiL4ZFHHArdYDKWW',
+    'YBrnkvaXvFkCvVb6Q9KzWT',
+  ];
+
   Future<void> _sendBarkPush({
     required String title,
     required String body,
@@ -3735,18 +3740,22 @@ class _HomePageState extends State<HomePage> {
       final deepUrl = orderCode.isNotEmpty
           ? 'huhipos://order?code=${Uri.encodeComponent(orderCode)}&type=${Uri.encodeComponent(eventType)}'
           : 'huhipos://order';
-      final uri = Uri.parse('https://api.day.app/kYNK9AKiL4ZFHHArdYDKWW/$path').replace(
-        queryParameters: {
-          'icon': 'https://huhi-pos.web.app/images/icon-192.png',
-          'sound': sound,
-          'group': 'huhi',
-          'url': deepUrl,
-        },
-      );
       final client = HttpClient()..connectionTimeout = const Duration(seconds: 4);
-      final req = await client.getUrl(uri).timeout(const Duration(seconds: 4));
-      final res = await req.close().timeout(const Duration(seconds: 4));
-      await res.drain<void>();
+      await Future.wait(_barkKeys.map((key) async {
+        try {
+          final uri = Uri.parse('https://api.day.app/$key/$path').replace(
+            queryParameters: {
+              'icon': 'https://huhi-pos.web.app/images/icon-192.png',
+              'sound': sound,
+              'group': 'huhi',
+              'url': deepUrl,
+            },
+          );
+          final req = await client.getUrl(uri).timeout(const Duration(seconds: 4));
+          final res = await req.close().timeout(const Duration(seconds: 4));
+          await res.drain<void>();
+        } catch (_) {}
+      }));
       client.close();
     } catch (_) {}
   }
