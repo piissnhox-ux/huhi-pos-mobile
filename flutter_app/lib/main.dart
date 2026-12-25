@@ -1757,9 +1757,11 @@ class _HomePageState extends State<HomePage> {
   // ==========================================
   Future<T?> _showLiquidGlassSheet<T>(Widget child, {double? opacity}) {
     final effectiveOpacity = opacity ?? kPopupGlassOpacity.value;
+    final isDarkBarrier = Theme.of(context).brightness == Brightness.dark;
     return showModalBottomSheet<T>(
       context: context,
       backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withOpacity(isDarkBarrier ? 0.35 : 0.12),
       isScrollControlled: true,
       builder: (ctx) {
         final isDarkSheet = Theme.of(ctx).brightness == Brightness.dark;
