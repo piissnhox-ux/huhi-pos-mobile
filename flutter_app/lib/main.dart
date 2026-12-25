@@ -525,6 +525,7 @@ class _HomePageState extends State<HomePage> {
   String _posSearch = '';
   String _geminiApiKey = '';
   bool _posAiBusy = false;
+  Map<String, String> _smartMemory = {};
   final TextEditingController _posSearchCtrl = TextEditingController();
   final List<CartLine> _posCart = [];
   String _posPayMethod = 'cash';
@@ -562,6 +563,13 @@ class _HomePageState extends State<HomePage> {
         _orderNotifOn = prefs.getBool('huhi_order_notif') ?? true;
         _bankNotifOn = prefs.getBool('huhi_bank_notif') ?? true;
         _geminiApiKey = prefs.getString('huhi_gemini_key') ?? '';
+        final memStr = prefs.getString('huhi_smart_memory');
+        if (memStr != null && memStr.isNotEmpty) {
+          try {
+            final dec = jsonDecode(memStr) as Map<String, dynamic>;
+            _smartMemory = dec.map((k, v) => MapEntry(k, v.toString()));
+          } catch (_) {}
+        }
       });
     } catch (_) {}
   }
@@ -2958,8 +2966,10 @@ class _HomePageState extends State<HomePage> {
                                 Expanded(
                                   child: GestureDetector(
                                     onTap: () => setState(() {
-                                      _posCustCtrl.text = _posOrderNote.trim();
+                                      final v = _posOrderNote.trim();
+                                      _posCustCtrl.text = v;
                                       _posOrderNote = '';
+                                      _rememberSmartChoice(v, 'customer');
                                     }),
                                     child: Text('📝 Ghi chú: $_posOrderNote', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
                                   ),
@@ -3154,6 +3164,7 @@ class _HomePageState extends State<HomePage> {
                                               final v = _posCustCtrl.text.trim();
                                               _posOrderNote = _posOrderNote.isEmpty ? v : '$_posOrderNote; $v';
                                               _posCustCtrl.clear();
+                                              _rememberSmartChoice(v, 'note');
                                             }),
                                             child: Text(
                                               '👤 ${_posCustCtrl.text.trim()}',
@@ -3220,6 +3231,31 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  String _smartKey(String raw) => stripDiacritics(raw.trim().toLowerCase()).replaceAll(RegExp(r'\s+'), ' ');
+
+  Future<void> _rememberSmartChoice(String raw, String kind) async {
+    final k = _smartKey(raw);
+    if (k.isEmpty) return;
+    _smartMemory[k] = kind;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('huhi_smart_memory', jsonEncode(_smartMemory));
+    } catch (_) {}
+  }
+
+  String? _lookupSmartMemory(String raw) {
+    final k = _smartKey(raw);
+    if (k.isEmpty) return null;
+    if (_smartMemory.containsKey(k)) return _smartMemory[k];
+    for (final o in [..._orders, ..._rangeOrders]) {
+      final cname = (o['customerName'] ?? '').toString().trim();
+      if (cname.isNotEmpty && cname.toLowerCase() != 'khách lẻ' && _smartKey(cname) == k) {
+        return 'customer';
+      }
+    }
+    return null;
+  }
+
   Future<void> _handlePosSmartSend(dynamic cmdMatch) async {
     if (cmdMatch != null) {
       _applyPosCommand(cmdMatch);
@@ -3229,11 +3265,11 @@ class _HomePageState extends State<HomePage> {
     if (txt.isEmpty) return;
     FocusScope.of(context).unfocus();
 
-    String? type;
+    String? type = _lookupSmartMemory(txt);
     String custVal = txt;
     String noteVal = txt;
 
-    if (_geminiApiKey.trim().isNotEmpty) {
+    if (type == null && _geminiApiKey.trim().isNotEmpty) {
       setState(() => _posAiBusy = true);
       try {
         final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
@@ -3326,6 +3362,7 @@ class _HomePageState extends State<HomePage> {
       ),
     );
     if (!mounted || choice == null) return;
+    _rememberSmartChoice(txt, choice);
     setState(() {
       if (choice == 'customer') {
         _posCustCtrl.text = txt;
