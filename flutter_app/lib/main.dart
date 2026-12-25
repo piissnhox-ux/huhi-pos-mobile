@@ -3438,7 +3438,7 @@ class _HomePageState extends State<HomePage> {
             'Trả về JSON duy nhất: {"type":"customer"|"note"|"both"|"ambiguous","customer":"...","note":"..."}\n'
             'Quy tắc:\n'
             '- Giữ nguyên xưng hô (Anh, Chị, Em, Cô, Chú, Bác, Bé, Bạn...) trong customer, KHÔNG được cắt bỏ.\n'
-            '- Nếu vừa có tên người vừa có yêu cầu (vd: "duy không ăn hành", "chị hoa ít cay") -> type="both", tách customer="duy", note="không ăn hành".\n'
+            '- Nếu vừa có tên người vừa có yêu cầu/thời gian/ngày (vd: "duy không ăn hành", "chị hoa ít cay", "Duy ghé 8h30", "Duy 9h ghé", "Duy 9h", "Bi 26/12", "Bi 26-12") -> type="both", tách riêng customer="Duy", note="ghé 8h30" (hoặc "9h", "26/12").\n'
             '- Nếu chỉ là tên người (vd: "Bơ", "Chị Hoa", "Mai Ơi Mai") -> type="customer".\n'
             '- Nếu chỉ là yêu cầu món/giao hàng (vd: "ít cay", "không hành", "giao 5h") -> type="note".\n'
             '- Nếu thực sự không chắc -> type="ambiguous".';
@@ -3557,13 +3557,15 @@ class _HomePageState extends State<HomePage> {
     };
     const noteStarters = {
       'khong', 'ko', 'it', 'nhieu', 'them', 'lay', 'ship', 'giao', 'rieng', 'chung', 'mang', 'doi', 'cho',
+      'ghe', 'hen', 'qua', 'toi', 'sang', 'trua', 'chieu',
     };
     const honorifics = {'anh', 'chi', 'em', 'co', 'chu', 'bac', 'be', 'ban', 'ong', 'ba'};
+    final timeDateReg = RegExp(r'^(\d{1,2}h(\d{1,2})?|\d{1,2}:\d{2}|\d{1,2}[/-]\d{1,2}([/-]\d{2,4})?)$');
 
     if (words.length >= 2 && !noteKeywords.contains(words.first) && rawWords.first.toLowerCase() != 'bỏ') {
       int splitIdx = -1;
       for (int i = 1; i < words.length && i <= 3; i++) {
-        if (noteStarters.contains(words[i]) || rawWords[i].toLowerCase() == 'bỏ') {
+        if (noteStarters.contains(words[i]) || rawWords[i].toLowerCase() == 'bỏ' || timeDateReg.hasMatch(words[i])) {
           splitIdx = i;
           break;
         }
