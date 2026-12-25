@@ -1343,7 +1343,38 @@ class _HomePageState extends State<HomePage> {
             ),
           );
         }
-        return Padding(
+        final hasPosData = _posCart.isNotEmpty ||
+        _posShippingFee > 0 ||
+        _posDiscount > 0 ||
+        _posOrderNote.isNotEmpty ||
+        _posCustCtrl.text.trim().isNotEmpty ||
+        _posTableName.isNotEmpty ||
+        _editingOrder != null;
+
+    Widget buildResetOrderBtn({double vPad = 4}) {
+      if (!hasPosData) return const SizedBox.shrink();
+      return GestureDetector(
+        onTap: _confirmResetPosOrder,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: vPad),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF7F1D1D).withOpacity(0.45) : const Color(0xFFFEE2E2),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: isDark ? const Color(0xFFF87171).withOpacity(0.55) : const Color(0xFFFCA5A5)),
+          ),
+          child: Text(
+            '↺ Đơn mới',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
           padding: EdgeInsets.fromLTRB(10, 0, 10, bottomPad),
           child: Container(
             key: _dockKey,
@@ -1373,7 +1404,38 @@ class _HomePageState extends State<HomePage> {
                     children: items.map((it) {
                       final (icon, label, idx) = it;
                       if (idx == 2) {
-                        return Padding(
+                        final hasPosData = _posCart.isNotEmpty ||
+        _posShippingFee > 0 ||
+        _posDiscount > 0 ||
+        _posOrderNote.isNotEmpty ||
+        _posCustCtrl.text.trim().isNotEmpty ||
+        _posTableName.isNotEmpty ||
+        _editingOrder != null;
+
+    Widget buildResetOrderBtn({double vPad = 4}) {
+      if (!hasPosData) return const SizedBox.shrink();
+      return GestureDetector(
+        onTap: _confirmResetPosOrder,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: vPad),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF7F1D1D).withOpacity(0.45) : const Color(0xFFFEE2E2),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: isDark ? const Color(0xFFF87171).withOpacity(0.55) : const Color(0xFFFCA5A5)),
+          ),
+          child: Text(
+            '↺ Đơn mới',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 4),
                           child: GestureDetector(
                             onTap: () => setState(() => _tabIndex = 2),
@@ -2668,6 +2730,37 @@ class _HomePageState extends State<HomePage> {
         ? 18.0
         : (isCompactLandscape ? 70.0 : 88.0 + MediaQuery.of(context).padding.bottom * 0.45);
 
+    final hasPosData = _posCart.isNotEmpty ||
+        _posShippingFee > 0 ||
+        _posDiscount > 0 ||
+        _posOrderNote.isNotEmpty ||
+        _posCustCtrl.text.trim().isNotEmpty ||
+        _posTableName.isNotEmpty ||
+        _editingOrder != null;
+
+    Widget buildResetOrderBtn({double vPad = 4}) {
+      if (!hasPosData) return const SizedBox.shrink();
+      return GestureDetector(
+        onTap: _confirmResetPosOrder,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: vPad),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF7F1D1D).withOpacity(0.45) : const Color(0xFFFEE2E2),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: isDark ? const Color(0xFFF87171).withOpacity(0.55) : const Color(0xFFFCA5A5)),
+          ),
+          child: Text(
+            '↺ Đơn mới',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: EdgeInsets.fromLTRB(12, isCompactLandscape ? 0 : 4, 12, bottomPad),
       child: Column(
@@ -2700,7 +2793,14 @@ class _HomePageState extends State<HomePage> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text('Chọn món nhanh', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
-                  PopupMenuButton<int>(
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (hasPosData) ...[
+                        buildResetOrderBtn(vPad: 4),
+                        const SizedBox(width: 6),
+                      ],
+                      PopupMenuButton<int>(
                   initialValue: _posDateOffset,
                   onSelected: (v) => setState(() => _posDateOffset = v),
                   itemBuilder: (_) {
@@ -2748,9 +2848,11 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                 ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
           Row(
             children: [
               Expanded(
@@ -2796,7 +2898,11 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               if (isCompactLandscape) ...[
-                const SizedBox(width: 8),
+                if (hasPosData) ...[
+                  const SizedBox(width: 6),
+                  buildResetOrderBtn(vPad: 7),
+                ],
+                const SizedBox(width: 6),
                 PopupMenuButton<int>(
                   initialValue: _posDateOffset,
                   onSelected: (v) => setState(() => _posDateOffset = v),
@@ -2943,7 +3049,38 @@ class _HomePageState extends State<HomePage> {
                   if (_posShippingFee <= 0 && _posDiscount <= 0 && _posOrderNote.isEmpty) {
                     return const SizedBox.shrink();
                   }
-                  return Padding(
+                  final hasPosData = _posCart.isNotEmpty ||
+        _posShippingFee > 0 ||
+        _posDiscount > 0 ||
+        _posOrderNote.isNotEmpty ||
+        _posCustCtrl.text.trim().isNotEmpty ||
+        _posTableName.isNotEmpty ||
+        _editingOrder != null;
+
+    Widget buildResetOrderBtn({double vPad = 4}) {
+      if (!hasPosData) return const SizedBox.shrink();
+      return GestureDetector(
+        onTap: _confirmResetPosOrder,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: vPad),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF7F1D1D).withOpacity(0.45) : const Color(0xFFFEE2E2),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: isDark ? const Color(0xFFF87171).withOpacity(0.55) : const Color(0xFFFCA5A5)),
+          ),
+          child: Text(
+            '↺ Đơn mới',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -3254,6 +3391,40 @@ class _HomePageState extends State<HomePage> {
       }
     }
     return null;
+  }
+
+  Future<void> _confirmResetPosOrder() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierColor: Colors.black.withOpacity(0.18),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Tạo đơn mới?', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
+        content: const Text('Toàn bộ món đã chọn, bàn, tên khách và ghi chú hiện tại sẽ được xoá để tạo đơn mới.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Hủy')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Tạo đơn mới', style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      FocusScope.of(context).unfocus();
+      setState(() {
+        _editingOrder = null;
+        _posDateOffset = 0;
+        _posCart.clear();
+        _posCustCtrl.clear();
+        _posTableName = '';
+        _posShippingFee = 0;
+        _posDiscount = 0;
+        _posOrderNote = '';
+        _posSearch = '';
+        _posSearchCtrl.clear();
+      });
+    }
   }
 
   Future<void> _handlePosSmartSend(dynamic cmdMatch) async {
@@ -4086,7 +4257,38 @@ class _HomePageState extends State<HomePage> {
                               itemBuilder: (_, i) {
                                 final e = ranked[i];
                                 final rev = revs[e.key] ?? 0;
-                                return Padding(
+                                final hasPosData = _posCart.isNotEmpty ||
+        _posShippingFee > 0 ||
+        _posDiscount > 0 ||
+        _posOrderNote.isNotEmpty ||
+        _posCustCtrl.text.trim().isNotEmpty ||
+        _posTableName.isNotEmpty ||
+        _editingOrder != null;
+
+    Widget buildResetOrderBtn({double vPad = 4}) {
+      if (!hasPosData) return const SizedBox.shrink();
+      return GestureDetector(
+        onTap: _confirmResetPosOrder,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: vPad),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF7F1D1D).withOpacity(0.45) : const Color(0xFFFEE2E2),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: isDark ? const Color(0xFFF87171).withOpacity(0.55) : const Color(0xFFFCA5A5)),
+          ),
+          child: Text(
+            '↺ Đơn mới',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
                                   padding: const EdgeInsets.symmetric(vertical: 12),
                                   child: Row(
                                     children: [
@@ -4144,6 +4346,37 @@ class _HomePageState extends State<HomePage> {
     final cats = _mergedCategories(includeHidden: true);
     final modGroups = _mergedModifiers(includeUnavailable: true);
     final q = _menuFilter.trim().toLowerCase();
+
+    final hasPosData = _posCart.isNotEmpty ||
+        _posShippingFee > 0 ||
+        _posDiscount > 0 ||
+        _posOrderNote.isNotEmpty ||
+        _posCustCtrl.text.trim().isNotEmpty ||
+        _posTableName.isNotEmpty ||
+        _editingOrder != null;
+
+    Widget buildResetOrderBtn({double vPad = 4}) {
+      if (!hasPosData) return const SizedBox.shrink();
+      return GestureDetector(
+        onTap: _confirmResetPosOrder,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: vPad),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF7F1D1D).withOpacity(0.45) : const Color(0xFFFEE2E2),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: isDark ? const Color(0xFFF87171).withOpacity(0.55) : const Color(0xFFFCA5A5)),
+          ),
+          child: Text(
+            '↺ Đơn mới',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 88),
@@ -4450,7 +4683,38 @@ class _HomePageState extends State<HomePage> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) {
           final isDark = Theme.of(ctx).brightness == Brightness.dark;
-          return Padding(
+          final hasPosData = _posCart.isNotEmpty ||
+        _posShippingFee > 0 ||
+        _posDiscount > 0 ||
+        _posOrderNote.isNotEmpty ||
+        _posCustCtrl.text.trim().isNotEmpty ||
+        _posTableName.isNotEmpty ||
+        _editingOrder != null;
+
+    Widget buildResetOrderBtn({double vPad = 4}) {
+      if (!hasPosData) return const SizedBox.shrink();
+      return GestureDetector(
+        onTap: _confirmResetPosOrder,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: vPad),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF7F1D1D).withOpacity(0.45) : const Color(0xFFFEE2E2),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: isDark ? const Color(0xFFF87171).withOpacity(0.55) : const Color(0xFFFCA5A5)),
+          ),
+          child: Text(
+            '↺ Đơn mới',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
             padding: EdgeInsets.fromLTRB(16, 10, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.88),
@@ -4644,7 +4908,38 @@ class _HomePageState extends State<HomePage> {
           final isDark = Theme.of(ctx).brightness == Brightness.dark;
           final borderCol = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
           final boxBg = isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC);
-          return Padding(
+          final hasPosData = _posCart.isNotEmpty ||
+        _posShippingFee > 0 ||
+        _posDiscount > 0 ||
+        _posOrderNote.isNotEmpty ||
+        _posCustCtrl.text.trim().isNotEmpty ||
+        _posTableName.isNotEmpty ||
+        _editingOrder != null;
+
+    Widget buildResetOrderBtn({double vPad = 4}) {
+      if (!hasPosData) return const SizedBox.shrink();
+      return GestureDetector(
+        onTap: _confirmResetPosOrder,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 10, vertical: vPad),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF7F1D1D).withOpacity(0.45) : const Color(0xFFFEE2E2),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: isDark ? const Color(0xFFF87171).withOpacity(0.55) : const Color(0xFFFCA5A5)),
+          ),
+          child: Text(
+            '↺ Đơn mới',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
             padding: EdgeInsets.fromLTRB(16, 10, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.88),
