@@ -2649,10 +2649,11 @@ class _HomePageState extends State<HomePage> {
     final total = max(0, subTotal + _posShippingFee - _posDiscount);
     final cmdMatch = _parsePosCommand(_posSearch, subTotal);
     final screenSz = MediaQuery.of(context).size;
-    final isCompactLandscape = screenSz.width > screenSz.height && screenSz.height < 550;
+    final isLandscape = MediaQuery.of(context).orientation == Orientation.landscape;
+    final isCompactLandscape = isLandscape && screenSz.height < 550;
     final bottomPad = MediaQuery.of(context).viewInsets.bottom > 0
         ? 14.0
-        : (isCompactLandscape ? 72.0 : 88.0 + MediaQuery.of(context).padding.bottom * 0.45);
+        : (isCompactLandscape ? 70.0 : 88.0 + MediaQuery.of(context).padding.bottom * 0.45);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(12, isCompactLandscape ? 0 : 4, 12, bottomPad),
@@ -2898,17 +2899,15 @@ class _HomePageState extends State<HomePage> {
           Expanded(
             child: LayoutBuilder(
               builder: (context, box) {
-                final screenSz = MediaQuery.of(context).size;
                 final kbOpen = MediaQuery.of(context).viewInsets.bottom > 100;
-                final isCompactLandscape = screenSz.width > screenSz.height && screenSz.height < 550;
-                final isWide = !isCompactLandscape && screenSz.width >= 700 && screenSz.width > screenSz.height;
+                final isWide = isLandscape;
                 final cols = isWide ? 4 : 3;
-                final cardH = (isWide || isCompactLandscape) ? 46.0 : 56.0;
-                final minMenuH = isWide ? 110.0 : 155.0;
+                final cardH = isWide ? 46.0 : 56.0;
                 final avail = box.maxHeight;
+                final minMenuH = isWide ? (avail >= 280 ? 102.0 : 54.0) : 155.0;
                 final maxCartH = avail >= 260
-                    ? (avail - 6 - minMenuH).clamp(140.0, avail - 6)
-                    : (avail - 6).clamp(100.0, avail);
+                    ? (avail - 6 - minMenuH).clamp(130.0, avail - 6)
+                    : (avail - 6 - (isWide ? 52.0 : 0.0)).clamp(90.0, avail);
                 final faintDividerColor = isDark ? Colors.white12 : const Color(0xFFE2E8F0);
 
                 Widget buildCartLines() {
@@ -3091,16 +3090,16 @@ class _HomePageState extends State<HomePage> {
                   );
                 }
 
-                Widget buildCartCard({bool compactSide = false}) {
+                Widget buildCartCard() {
                   return Card(
                     margin: EdgeInsets.zero,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                     child: Padding(
-                      padding: EdgeInsets.all(compactSide ? 8 : 10),
+                      padding: EdgeInsets.all(isCompactLandscape ? 8 : 10),
                       child: Column(
-                        mainAxisSize: compactSide ? MainAxisSize.max : MainAxisSize.min,
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (isWide && !compactSide) ...[
+                          if (isWide) ...[
                             Flexible(
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -3127,26 +3126,25 @@ class _HomePageState extends State<HomePage> {
                                           border: Border(left: BorderSide(color: faintDividerColor, width: 1)),
                                         ),
                                         padding: const EdgeInsets.only(left: 10),
-                                        child: buildTableChips(maxH: 100),
+                                        child: buildTableChips(maxH: isCompactLandscape ? 54 : 100),
                                       ),
                                     ),
                                 ],
                               ),
                             ),
-                            Divider(height: 12, thickness: 0.8, color: faintDividerColor),
+                            Divider(height: isCompactLandscape ? 8 : 12, thickness: 0.8, color: faintDividerColor),
                           ] else ...[
                             if (_posCart.isNotEmpty) Flexible(child: buildCartLines()),
-                            if (compactSide && _posCart.isEmpty) const Spacer(),
                             buildBadges(),
                             if (_shopTables.isNotEmpty) ...[
                               if (_posCart.isNotEmpty || _posShippingFee > 0 || _posDiscount > 0 || _posOrderNote.isNotEmpty)
-                                Divider(height: compactSide ? 8 : 12, thickness: 0.8, color: faintDividerColor),
+                                Divider(height: 12, thickness: 0.8, color: faintDividerColor),
                               Padding(
-                                padding: EdgeInsets.only(bottom: (compactSide || kbOpen) ? 4 : 6),
-                                child: buildTableChips(maxH: compactSide ? 46 : (kbOpen ? 36 : 68)),
+                                padding: EdgeInsets.only(bottom: kbOpen ? 4 : 6),
+                                child: buildTableChips(maxH: kbOpen ? 36 : 68),
                               ),
                             ] else
-                              SizedBox(height: compactSide ? 4 : 6),
+                              const SizedBox(height: 6),
                           ],
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -3155,13 +3153,13 @@ class _HomePageState extends State<HomePage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const Text('Tổng cộng', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                                  Text(fmtVnd(total), style: TextStyle(fontWeight: FontWeight.w900, fontSize: compactSide ? 15.5 : 17, color: const Color(0xFF2563EB))),
+                                  Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: Color(0xFF2563EB))),
                                 ],
                               ),
                               const SizedBox(width: 10),
                               Expanded(
                                 child: SizedBox(
-                                  height: (isWide || compactSide || kbOpen) ? 38 : 42,
+                                  height: (isWide || kbOpen) ? 38 : 42,
                                   child: FilledButton(
                                     style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
                                     onPressed: _posCart.isEmpty ? null : () => _submitPosOrder(total),
@@ -3186,17 +3184,6 @@ class _HomePageState extends State<HomePage> {
                         ],
                       ),
                     ),
-                  );
-                }
-
-                if (isCompactLandscape && !kbOpen) {
-                  return Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(flex: 11, child: buildMenuGrid()),
-                      const SizedBox(width: 8),
-                      Expanded(flex: 10, child: buildCartCard(compactSide: true)),
-                    ],
                   );
                 }
 
