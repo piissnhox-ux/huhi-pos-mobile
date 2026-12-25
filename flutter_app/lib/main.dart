@@ -2951,11 +2951,27 @@ class _HomePageState extends State<HomePage> {
                             ],
                           ),
                         if (_posOrderNote.isNotEmpty)
-                          GestureDetector(
-                            onTap: () => setState(() => _posOrderNote = ''),
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text('📝 Ghi chú: $_posOrderNote ✕', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: () => setState(() {
+                                      _posCustCtrl.text = _posOrderNote.trim();
+                                      _posOrderNote = '';
+                                    }),
+                                    child: Text('📝 Ghi chú: $_posOrderNote', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: () => setState(() => _posOrderNote = ''),
+                                  child: const Padding(
+                                    padding: EdgeInsets.only(left: 6),
+                                    child: Text('✕', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.red)),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                       ],
@@ -3121,22 +3137,40 @@ class _HomePageState extends State<HomePage> {
                             children: [
                               if (_posCustCtrl.text.trim().isNotEmpty) ...[
                                 ConstrainedBox(
-                                  constraints: const BoxConstraints(maxWidth: 100),
-                                  child: GestureDetector(
-                                    onTap: () => setState(() => _posCustCtrl.clear()),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
-                                      decoration: BoxDecoration(
-                                        color: isDark ? const Color(0xFF1E3A5F) : const Color(0xFFEFF6FF),
-                                        borderRadius: BorderRadius.circular(10),
-                                        border: Border.all(color: isDark ? const Color(0xFF3B82F6).withOpacity(0.4) : const Color(0xFFBFDBFE)),
-                                      ),
-                                      child: Text(
-                                        '👤 ${_posCustCtrl.text.trim()} ✕',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF2563EB)),
-                                      ),
+                                  constraints: const BoxConstraints(maxWidth: 105),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: isDark ? const Color(0xFF1E3A5F) : const Color(0xFFEFF6FF),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: isDark ? const Color(0xFF3B82F6).withOpacity(0.4) : const Color(0xFFBFDBFE)),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Flexible(
+                                          child: GestureDetector(
+                                            onTap: () => setState(() {
+                                              final v = _posCustCtrl.text.trim();
+                                              _posOrderNote = _posOrderNote.isEmpty ? v : '$_posOrderNote; $v';
+                                              _posCustCtrl.clear();
+                                            }),
+                                            child: Text(
+                                              '👤 ${_posCustCtrl.text.trim()}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF2563EB)),
+                                            ),
+                                          ),
+                                        ),
+                                        GestureDetector(
+                                          onTap: () => setState(() => _posCustCtrl.clear()),
+                                          child: const Padding(
+                                            padding: EdgeInsets.only(left: 4),
+                                            child: Text('✕', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: Color(0xFFDC2626))),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -3305,21 +3339,23 @@ class _HomePageState extends State<HomePage> {
 
   String _classifyPosInputOffline(String raw) {
     final trimmed = raw.trim();
-    final norm = stripDiacritics(trimmed.toLowerCase());
+    final rawLower = trimmed.toLowerCase();
+    final norm = stripDiacritics(rawLower);
     final words = norm.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
     if (words.isEmpty) return 'ambiguous';
 
     const noteKeywords = {
       'cay', 'hanh', 'toi', 'ot', 'da', 'duong', 'sua', 'nuoc', 'tuong', 'mam',
-      'sot', 'it', 'nhieu', 'khong', 'ko', 'them', 'bo', 'rieng', 'chung', 'nong',
+      'sot', 'it', 'nhieu', 'khong', 'ko', 'them', 'rieng', 'chung', 'nong',
       'lanh', 'gion', 'mem', 'chin', 'ky', 'giao', 'ship', 'lay', 'mang', 'doi',
       'cho', 'hop', 'bich', 'ly', 'to', 'phan', 'cuc', 'mieng', 'tui', 'muong',
       'dua', 'truoc', 'sau', 'luc', 'gio', 'phut', 'tac', 'chanh', 'bot', 'cham',
-      'pho', 'mai', 'trung', 'xien', 'chien', 'hap', 'lac', 'mi', 'dau',
+      'trung', 'xien', 'chien', 'hap', 'lac', 'dau',
     };
     if (RegExp(r'\d').hasMatch(norm)) return 'note';
+    if (RegExp(r'\bbỏ\b').hasMatch(rawLower) || RegExp(r'\bphô mai\b').hasMatch(rawLower)) return 'note';
     if (words.any((w) => noteKeywords.contains(w)) && words.length > 1) return 'note';
-    if (words.length == 1 && noteKeywords.contains(words.first) && words.first != 'mi') return 'note';
+    if (words.length == 1 && noteKeywords.contains(words.first)) return 'note';
 
     const honorifics = {'anh', 'chi', 'em', 'co', 'chu', 'bac', 'be', 'ban', 'ong', 'ba'};
     final pureLetters = RegExp(r'^[a-z\s]+$').hasMatch(norm);
