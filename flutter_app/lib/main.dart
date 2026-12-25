@@ -2247,9 +2247,23 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         Expanded(
-          child: ListView(
-            controller: _kdsScrollCtrl,
-            padding: const EdgeInsets.fromLTRB(12, 2, 12, 100),
+          child: RefreshIndicator(
+            onRefresh: () async {
+              try {
+                if (_revPeriod == 'today') {
+                  final snap = await FirebaseFirestore.instance
+                      .collection('orders')
+                      .where('dayKey', isEqualTo: vnDayKey())
+                      .get(const GetOptions(source: Source.server));
+                  _handleOrdersDocs(snap.docs);
+                } else {
+                  await _loadRangeOrders(_revPeriod, customRange: _revCustomRange, forRev: true);
+                }
+              } catch (_) {}
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+              padding: const EdgeInsets.fromLTRB(12, 2, 12, 100),
             children: [
               Card(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
@@ -2287,6 +2301,7 @@ class _HomePageState extends State<HomePage> {
         else
           for (final o in filtered) _buildOrderCard(o),
             ],
+            ),
           ),
         ),
       ],
@@ -4022,9 +4037,23 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         Expanded(
-          child: ListView(
-            controller: _kdsScrollCtrl,
-            padding: const EdgeInsets.fromLTRB(12, 2, 12, 100),
+          child: RefreshIndicator(
+            onRefresh: () async {
+              try {
+                if (_revPeriod == 'today') {
+                  final snap = await FirebaseFirestore.instance
+                      .collection('orders')
+                      .where('dayKey', isEqualTo: vnDayKey())
+                      .get(const GetOptions(source: Source.server));
+                  _handleOrdersDocs(snap.docs);
+                } else {
+                  await _loadRangeOrders(_revPeriod, customRange: _revCustomRange, forRev: true);
+                }
+              } catch (_) {}
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+              padding: const EdgeInsets.fromLTRB(12, 2, 12, 100),
             children: [
               Card(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -4178,6 +4207,7 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
             ],
+            ),
           ),
         ),
       ],
