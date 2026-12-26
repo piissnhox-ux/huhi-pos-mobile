@@ -3241,24 +3241,48 @@ class _HomePageState extends State<HomePage> {
                         value: prof.autoPrint,
                         onChanged: (v) => setS(() => prof.autoPrint = v),
                       ),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: OutlinedButton.icon(
-                          onPressed: () async {
-                            prof.lanIp = ipCtrl.text.trim();
-                            await svc.save();
-                            final err = isLabel ? await svc.testPrintLabel() : await svc.testPrintBill();
-                            if (!ctx.mounted) return;
-                            ScaffoldMessenger.of(ctx).showSnackBar(
-                              SnackBar(
-                                content: Text(err ?? 'In thử thành công!'),
-                                backgroundColor: err == null ? Colors.green : Colors.red,
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.print_outlined, size: 16),
-                          label: Text(isLabel ? 'In thử Tem' : 'In thử Bill'),
-                        ),
+                      Wrap(
+                        alignment: WrapAlignment.end,
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              prof.lanIp = ipCtrl.text.trim();
+                              await svc.save();
+                              final err = await svc.testPrintTextOnly(isLabel: isLabel);
+                              if (!ctx.mounted) return;
+                              showDialog(
+                                context: ctx,
+                                builder: (dCtx) => AlertDialog(
+                                  title: Text(err == null ? '✓ Đã gửi lệnh in chữ' : 'Lỗi in chữ'),
+                                  content: Text(err ?? 'Đã gửi test chữ tới máy in. Nếu giấy ra chữ "HUHI POS - TEST IN CHU" là kết nối OK!'),
+                                  actions: [TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Đóng'))],
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.text_fields, size: 16),
+                            label: const Text('In thử chữ'),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              prof.lanIp = ipCtrl.text.trim();
+                              await svc.save();
+                              final err = isLabel ? await svc.testPrintLabel() : await svc.testPrintBill();
+                              if (!ctx.mounted) return;
+                              showDialog(
+                                context: ctx,
+                                builder: (dCtx) => AlertDialog(
+                                  title: Text(err == null ? '✓ Đã gửi lệnh in' : 'Lỗi in'),
+                                  content: Text(err ?? 'Đã gửi dữ liệu in tới máy in!'),
+                                  actions: [TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Đóng'))],
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.print_outlined, size: 16),
+                            label: Text(isLabel ? 'In thử Tem' : 'In thử Bill'),
+                          ),
+                        ],
                       ),
                     ],
                   ],

@@ -457,6 +457,18 @@ class HuhiPrinterService {
     return sendRawBytes(label, allBytes.toBytes());
   }
 
+  Future<String?> testPrintTextOnly({bool isLabel = false}) async {
+    final p = isLabel ? label : bill;
+    if (!p.isConfigured) return 'Chưa cấu hình máy in.';
+    final bytes = <int>[
+      0x1B, 0x40, // ESC @
+      ...'HUHI POS - TEST IN CHU\n'.codeUnits,
+      ...'May in: ${p.btName.isNotEmpty ? p.btName : p.lanIp}\n'.codeUnits,
+      ...'Ket noi OK!\n\n\n\n'.codeUnits,
+    ];
+    return sendRawBytes(p, bytes);
+  }
+
   Future<String?> testPrintBill() async {
     return printReceipt({
       'orderCode': 'TEST01',
