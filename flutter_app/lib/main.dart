@@ -2381,10 +2381,20 @@ class _HomePageState extends State<HomePage> {
     final valid = source.where((o) => _matchesChannel(o) && o['status'] != 'cancelled' && (_kdsSourceFilter == 'all' || (o['source'] ?? 'pos') == _kdsSourceFilter)).toList();
     final validOrdersCnt = valid.where((o) => o['source'] != 'grab_ad').length;
     final revSum = valid.fold<int>(0, (s, o) => s + _orderNet(o));
-    final grossSum = valid.fold<int>(0, (s, o) => s + (o['source'] == 'grab_ad' ? 0 : (o['totalAmount'] as num? ?? 0).toInt()));
+    final grabDiscSum = valid.where((o) => o['source'] == 'grab').fold<int>(0, (s, o) => s + (o['discount'] as num? ?? 0).toInt());
+    final grossSum = valid.fold<int>(0, (s, o) {
+      if (o['source'] == 'grab_ad') return s;
+      final tot = (o['totalAmount'] as num? ?? 0).toInt();
+      final disc = o['source'] == 'grab' ? (o['discount'] as num? ?? 0).toInt() : 0;
+      return s + tot + disc;
+    });
     final taxCommSum = valid.fold<int>(0, (s, o) => s + _orderTaxComm(o));
     final adFeeSum = valid.fold<int>(0, (s, o) => s + _orderAdFee(o));
-    final paidSum = valid.where((o) => o['source'] != 'grab_ad' && o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+    final paidSum = valid.where((o) => o['source'] != 'grab_ad' && o['paymentStatus'] == 'paid').fold<int>(0, (s, o) {
+      final tot = (o['totalAmount'] as num? ?? 0).toInt();
+      final disc = o['source'] == 'grab' ? (o['discount'] as num? ?? 0).toInt() : 0;
+      return s + tot + disc;
+    });
     final debtSum = max(0, grossSum - paidSum);
 
     const periodOpts = [
@@ -2491,10 +2501,10 @@ class _HomePageState extends State<HomePage> {
                     Text('Tổng đơn', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
                     Text(fmtVnd(grossSum), style: const TextStyle(fontWeight: FontWeight.w800)),
                   ]),
-                  if (taxCommSum > 0 || adFeeSum > 0) ...[
+                  if (taxCommSum > 0 || adFeeSum > 0 || grabDiscSum > 0) ...[
                     const SizedBox(height: 6),
                     Wrap(
-                      spacing: 24,
+                      spacing: 18,
                       runSpacing: 6,
                       children: [
                         if (taxCommSum > 0)
@@ -2506,6 +2516,11 @@ class _HomePageState extends State<HomePage> {
                           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text('QC Grab', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
                             Text('-${fmtVnd(adFeeSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
+                          ]),
+                        if (grabDiscSum > 0)
+                          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Mã giảm', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                            Text('-${fmtVnd(grabDiscSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
                           ]),
                       ],
                     ),
@@ -2525,10 +2540,10 @@ class _HomePageState extends State<HomePage> {
                       ]),
                     ],
                   ),
-                  if (_channelFilter == 'all' && (taxCommSum > 0 || adFeeSum > 0)) ...[
+                  if (_channelFilter == 'all' && (taxCommSum > 0 || adFeeSum > 0 || grabDiscSum > 0)) ...[
                     const SizedBox(height: 6),
                     Wrap(
-                      spacing: 24,
+                      spacing: 18,
                       runSpacing: 6,
                       children: [
                         if (taxCommSum > 0)
@@ -2540,6 +2555,11 @@ class _HomePageState extends State<HomePage> {
                           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text('QC Grab', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
                             Text('-${fmtVnd(adFeeSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
+                          ]),
+                        if (grabDiscSum > 0)
+                          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Mã giảm', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                            Text('-${fmtVnd(grabDiscSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
                           ]),
                       ],
                     ),
@@ -5244,10 +5264,20 @@ class _HomePageState extends State<HomePage> {
     final valid = list.where((o) => _matchesChannel(o) && o['status'] != 'cancelled').toList();
     final validOrdersCnt = valid.where((o) => o['source'] != 'grab_ad').length;
     final total = valid.fold<int>(0, (s, o) => s + _orderNet(o));
-    final grossSum = valid.fold<int>(0, (s, o) => s + (o['source'] == 'grab_ad' ? 0 : (o['totalAmount'] as num? ?? 0).toInt()));
+    final grabDiscSum = valid.where((o) => o['source'] == 'grab').fold<int>(0, (s, o) => s + (o['discount'] as num? ?? 0).toInt());
+    final grossSum = valid.fold<int>(0, (s, o) {
+      if (o['source'] == 'grab_ad') return s;
+      final tot = (o['totalAmount'] as num? ?? 0).toInt();
+      final disc = o['source'] == 'grab' ? (o['discount'] as num? ?? 0).toInt() : 0;
+      return s + tot + disc;
+    });
     final taxCommSum = valid.fold<int>(0, (s, o) => s + _orderTaxComm(o));
     final adFeeSum = valid.fold<int>(0, (s, o) => s + _orderAdFee(o));
-    final paidSum = valid.where((o) => o['source'] != 'grab_ad' && o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+    final paidSum = valid.where((o) => o['source'] != 'grab_ad' && o['paymentStatus'] == 'paid').fold<int>(0, (s, o) {
+      final tot = (o['totalAmount'] as num? ?? 0).toInt();
+      final disc = o['source'] == 'grab' ? (o['discount'] as num? ?? 0).toInt() : 0;
+      return s + tot + disc;
+    });
     final debtSum = max(0, grossSum - paidSum);
     final buckets = _buildOverviewBuckets(valid);
     final maxBucket = max(1, buckets.fold<int>(0, (m, b) => max(m, b.value)));
@@ -5342,8 +5372,8 @@ class _HomePageState extends State<HomePage> {
                         const SizedBox(height: 4),
                         Text(
                           _channelFilter == 'grab'
-                              ? 'Tổng đơn: ${fmtVnd(grossSum)}${(taxCommSum > 0 || adFeeSum > 0) ? '\n${taxCommSum > 0 ? 'Thuế & CK: -${fmtVnd(taxCommSum)}' : ''}${taxCommSum > 0 && adFeeSum > 0 ? ' · ' : ''}${adFeeSum > 0 ? 'QC: -${fmtVnd(adFeeSum)}' : ''}' : ''}'
-                              : 'Đã nhận: ${fmtVnd(paidSum)} · Còn nợ: ${fmtVnd(debtSum)}${_channelFilter == 'all' && (taxCommSum > 0 || adFeeSum > 0) ? '\n${taxCommSum > 0 ? 'Thuế & CK: -${fmtVnd(taxCommSum)}' : ''}${taxCommSum > 0 && adFeeSum > 0 ? ' · ' : ''}${adFeeSum > 0 ? 'QC: -${fmtVnd(adFeeSum)}' : ''}' : ''}',
+                              ? 'Tổng đơn: ${fmtVnd(grossSum)}${(taxCommSum > 0 || adFeeSum > 0 || grabDiscSum > 0) ? '\n${[if (taxCommSum > 0) 'Thuế & CK: -${fmtVnd(taxCommSum)}', if (adFeeSum > 0) 'QC: -${fmtVnd(adFeeSum)}', if (grabDiscSum > 0) 'Mã giảm: -${fmtVnd(grabDiscSum)}'].join(' · ')}' : ''}'
+                              : 'Đã nhận: ${fmtVnd(paidSum)} · Còn nợ: ${fmtVnd(debtSum)}${_channelFilter == 'all' && (taxCommSum > 0 || adFeeSum > 0 || grabDiscSum > 0) ? '\n${[if (taxCommSum > 0) 'Thuế & CK: -${fmtVnd(taxCommSum)}', if (adFeeSum > 0) 'QC: -${fmtVnd(adFeeSum)}', if (grabDiscSum > 0) 'Mã giảm: -${fmtVnd(grabDiscSum)}'].join(' · ')}' : ''}',
                           style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white60 : const Color(0xFF64748B), height: 1.4),
                         ),
                       ],
