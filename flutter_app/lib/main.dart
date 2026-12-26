@@ -342,7 +342,9 @@ class _LoginPageState extends State<LoginPage> {
     final warn = widget.unauthorizedEmail != null
         ? 'Tài khoản ${widget.unauthorizedEmail} không có quyền vào Bếp HUHI.'
         : null;
-    return Scaffold(
+    return Stack(
+      children: [
+        Scaffold(
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -1208,7 +1210,9 @@ class _HomePageState extends State<HomePage> {
     final titles = ['Tổng quan', 'Đơn hàng', _editingOrder != null ? 'Sửa đơn #${_editingOrder!['orderCode']}' : 'Tạo đơn', 'Thực đơn', 'Nhiều hơn'];
     final kbOpen = MediaQuery.of(context).viewInsets.bottom > 100;
 
-    return Scaffold(
+    return Stack(
+      children: [
+        Scaffold(
       extendBody: true,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
@@ -1333,16 +1337,21 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
           ),
-          if (_popupBankEvent != null)
-            Positioned(
-              top: MediaQuery.of(context).padding.top + 8,
-              left: 12,
-              right: 12,
-              child: _buildBankPopup(_popupBankEvent!),
-            ),
         ],
       ),
       bottomNavigationBar: _buildLiquidGlassNav(isDark),
+        ),
+        if (_popupBankEvent != null)
+          Positioned(
+            top: MediaQuery.of(context).padding.top + 6,
+            left: 12,
+            right: 12,
+            child: Material(
+              type: MaterialType.transparency,
+              child: _buildBankPopup(_popupBankEvent!),
+            ),
+          ),
+      ],
     );
   }
 
@@ -7184,7 +7193,9 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
     final isDarkPage = Theme.of(context).brightness == Brightness.dark;
     final subColor = isDarkPage ? Colors.white54 : const Color(0xFF64748B);
 
-    return Scaffold(
+    return Stack(
+      children: [
+        Scaffold(
       backgroundColor: isDarkPage ? const Color(0xFF040B14) : const Color(0xFFFFFBEB),
       appBar: AppBar(
         title: Text('Hóa đơn #$code', style: const TextStyle(fontWeight: FontWeight.w900)),
