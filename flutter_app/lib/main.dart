@@ -2373,10 +2373,19 @@ class _HomePageState extends State<HomePage> {
                       Text(fmtVnd(paidSum), style: const TextStyle(fontWeight: FontWeight.w800)),
                     ]),
                     const SizedBox(width: 28),
-                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Còn nợ', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
-                      Text(fmtVnd(debtSum), style: TextStyle(fontWeight: FontWeight.w800, color: debtSum > 0 ? Colors.orange : null)),
-                    ]),
+                    Builder(builder: (_) {
+                      if (_channelFilter == 'grab') {
+                        final netSum = valid.fold<int>(0, (s, o) => s + (o['netAmount'] as num? ?? 0).toInt());
+                        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('Thực nhận', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                          Text(fmtVnd(netSum), style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF16A34A))),
+                        ]);
+                      }
+                      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Còn nợ', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                        Text(fmtVnd(debtSum), style: TextStyle(fontWeight: FontWeight.w800, color: debtSum > 0 ? Colors.orange : null)),
+                      ]);
+                    }),
                   ],
                 ),
               ],
@@ -4890,7 +4899,13 @@ class _HomePageState extends State<HomePage> {
                         const SizedBox(height: 4),
                         Text(fmtVnd(total), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Color(0xFFD946EF))),
                         const SizedBox(height: 4),
-                        Text('Đã nhận: ${fmtVnd(paidSum)} · Còn nợ: ${fmtVnd(total - paidSum)}', style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white60 : const Color(0xFF64748B))),
+                        Builder(builder: (_) {
+                          if (_channelFilter == 'grab') {
+                            final netSum = valid.fold<int>(0, (s, o) => s + (o['netAmount'] as num? ?? 0).toInt());
+                            return Text('Đã nhận: ${fmtVnd(paidSum)} · Thực nhận: ${fmtVnd(netSum)}', style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white60 : const Color(0xFF64748B)));
+                          }
+                          return Text('Đã nhận: ${fmtVnd(paidSum)} · Còn nợ: ${fmtVnd(total - paidSum)}', style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white60 : const Color(0xFF64748B)));
+                        }),
                       ],
                     ),
                     Container(
