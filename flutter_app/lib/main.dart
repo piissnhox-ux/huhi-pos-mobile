@@ -7191,10 +7191,15 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
                       padding: const EdgeInsets.only(top: 6),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(10),
-                        onTap: () => launchUrl(
-                          Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(o['address'].toString().trim())}'),
-                          mode: LaunchMode.externalApplication,
-                        ),
+                        onTap: () {
+                          final raw = o['address'].toString().trim();
+                          final m = RegExp(r'^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)').firstMatch(raw);
+                          final q = m != null ? '${m.group(1)},${m.group(2)}' : raw;
+                          launchUrl(
+                            Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(q)}'),
+                            mode: LaunchMode.externalApplication,
+                          );
+                        },
                         onLongPress: () {
                           final addr = o['address'].toString().trim();
                           Clipboard.setData(ClipboardData(text: addr));
