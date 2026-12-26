@@ -553,11 +553,38 @@ class HuhiPrinterService {
       final name = it['name']?.toString() ?? '';
       final qty = (it['qty'] as num?)?.toInt() ?? 1;
       final price = (it['unitPrice'] as num?)?.toInt() ?? 0;
+      final itemSz = fs(isSmall ? 19 : 23);
+      final qtyTp = TextPainter(
+        text: TextSpan(text: '${qty}x', style: TextStyle(color: const Color(0xFF000000), fontSize: itemSz * 0.9, fontWeight: FontWeight.w900, height: 1.05)),
+        textDirection: ui.TextDirection.ltr,
+      )..layout();
+      final boxW = qtyTp.width + 10;
+      final boxH = qtyTp.height + 6;
+      double rightW = 0;
+      TextPainter? priceTp;
       if (tpl.showPrices) {
-        drawRowC('${qty}x $name', _fmtVnd(price * qty), size: fs(isSmall ? 19 : 23), weight: FontWeight.w800, bottomGap: gapBase);
-      } else {
-        drawTextC('${qty}x  $name', size: fs(isSmall ? 20 : 24), weight: FontWeight.w800, bottomGap: gapBase);
+        priceTp = TextPainter(
+          text: TextSpan(text: _fmtVnd(price * qty), style: TextStyle(color: const Color(0xFF000000), fontSize: itemSz, fontWeight: FontWeight.w800, height: lineH)),
+          textDirection: ui.TextDirection.ltr,
+        )..layout();
+        rightW = priceTp.width + 8;
       }
+      final nameMaxW = (maxW - boxW - 8 - rightW).clamp(60.0, maxW);
+      final nameTp = TextPainter(
+        text: TextSpan(text: name, style: TextStyle(color: const Color(0xFF000000), fontSize: itemSz, fontWeight: FontWeight.w800, height: lineH)),
+        textDirection: ui.TextDirection.ltr,
+      )..layout(maxWidth: nameMaxW);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Rect.fromLTWH(pad, y + 1, boxW, boxH), const Radius.circular(3)),
+        Paint()..color = const Color(0xFF000000)..style = PaintingStyle.stroke..strokeWidth = 2,
+      );
+      qtyTp.paint(canvas, Offset(pad + 5, y + 4));
+      nameTp.paint(canvas, Offset(pad + boxW + 8, y));
+      if (priceTp != null) {
+        priceTp.paint(canvas, Offset(widthPx - pad - priceTp.width, y));
+      }
+      final rowH = [boxH + 2, nameTp.height, priceTp?.height ?? 0.0].reduce((a, b) => a > b ? a : b);
+      y += rowH + gapBase;
       if (tpl.showNoteAndMods) {
         final iNote = (it['note'] ?? '').toString().trim();
         if (iNote.isNotEmpty) {

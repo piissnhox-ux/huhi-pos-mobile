@@ -3109,13 +3109,21 @@ class _HomePageState extends State<HomePage> {
                                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                                   ),
                                 const Text('------------------------------', textAlign: TextAlign.center),
-                                if (tpl.showPrices)
-                                  const Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [Text('2x Đậu Hủ Bắc Thảo', style: TextStyle(fontWeight: FontWeight.w700)), Text('50.000 đ', style: TextStyle(fontWeight: FontWeight.w700))],
-                                  )
-                                else
-                                  const Text('2x  Đậu Hủ Bắc Thảo', style: TextStyle(fontWeight: FontWeight.w800)),
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                      margin: const EdgeInsets.only(right: 6),
+                                      decoration: BoxDecoration(
+                                        border: Border.all(color: Colors.black87, width: 1.2),
+                                        borderRadius: BorderRadius.circular(3),
+                                      ),
+                                      child: const Text('2x', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 11)),
+                                    ),
+                                    const Expanded(child: Text('Đậu Hủ Bắc Thảo', style: TextStyle(fontWeight: FontWeight.w800))),
+                                    if (tpl.showPrices) const Text('50.000 đ', style: TextStyle(fontWeight: FontWeight.w700)),
+                                  ],
+                                ),
                                 if (tpl.showNoteAndMods)
                                   const Padding(
                                     padding: EdgeInsets.only(left: 24),
