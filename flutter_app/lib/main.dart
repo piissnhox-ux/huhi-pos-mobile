@@ -2165,6 +2165,10 @@ class _HomePageState extends State<HomePage> {
   }
 
   int _orderNet(Map<String, dynamic> o) {
+    if (o['source'] == 'grab_ad') {
+      final ad = (o['adFee'] as num? ?? o['netAmount'] as num? ?? 0).toInt().abs();
+      return -ad;
+    }
     final isGrab = o['source'] == 'grab';
     final net = (o['netAmount'] as num? ?? 0).toInt();
     final gross = (o['totalAmount'] as num? ?? 0).toInt();
@@ -2178,8 +2182,11 @@ class _HomePageState extends State<HomePage> {
     return (isGrab && net > 0) ? max(0, gross - net) : 0;
   }
 
+  int _orderAdFee(Map<String, dynamic> o) =>
+      o['source'] == 'grab_ad' ? (o['adFee'] as num? ?? o['netAmount'] as num? ?? 0).toInt().abs() : 0;
+
   bool _matchesChannel(Map<String, dynamic> o) {
-    final isGrab = o['source'] == 'grab';
+    final isGrab = o['source'] == 'grab' || o['source'] == 'grab_ad';
     if (_channelFilter == 'grab') return isGrab;
     if (_channelFilter == 'non_grab') return !isGrab;
     return true;
@@ -2281,9 +2288,11 @@ class _HomePageState extends State<HomePage> {
     }
 
     final valid = source.where((o) => _matchesChannel(o) && o['status'] != 'cancelled' && (_kdsSourceFilter == 'all' || (o['source'] ?? 'pos') == _kdsSourceFilter)).toList();
+    final validOrdersCnt = valid.where((o) => o['source'] != 'grab_ad').length;
     final revSum = valid.fold<int>(0, (s, o) => s + _orderNet(o));
-    final grossSum = valid.fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+    final grossSum = valid.fold<int>(0, (s, o) => s + (o['source'] == 'grab_ad' ? 0 : (o['totalAmount'] as num? ?? 0).toInt()));
     final taxCommSum = valid.fold<int>(0, (s, o) => s + _orderTaxComm(o));
+    final adFeeSum = valid.fold<int>(0, (s, o) => s + _orderAdFee(o));
     final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + _orderNet(o));
     final debtSum = revSum - paidSum;
 
@@ -2380,7 +2389,7 @@ class _HomePageState extends State<HomePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _channelFilter == 'grab' ? 'Thực nhận Grab (${valid.length} đơn hợp lệ)' : 'Doanh thu (${valid.length} đơn hợp lệ)',
+                  _channelFilter == 'grab' ? 'Thực nhận Grab ($validOrdersCnt đơn hợp lệ)' : 'Doanh thu ($validOrdersCnt đơn hợp lệ)',
                   style: TextStyle(fontSize: 12, color: isDark ? Colors.white60 : Colors.black54, fontWeight: FontWeight.w700),
                 ),
                 Text(fmtVnd(revSum), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFFD97706))),
@@ -2398,6 +2407,11 @@ class _HomePageState extends State<HomePage> {
                         Text('Thuế & CK', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
                         Text('-${fmtVnd(taxCommSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
                       ]),
+                      if (adFeeSum > 0)
+                        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('QC Grab', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                          Text('-${fmtVnd(adFeeSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
+                        ]),
                     ] else ...[
                       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text('Đã nhận', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
@@ -2411,6 +2425,11 @@ class _HomePageState extends State<HomePage> {
                         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text('Thuế & CK', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
                           Text('-${fmtVnd(taxCommSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
+                        ]),
+                      if (_channelFilter == 'all' && adFeeSum > 0)
+                        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('QC Grab', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                          Text('-${fmtVnd(adFeeSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
                         ]),
                     ],
                   ],
@@ -2436,6 +2455,61 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _buildOrderCard(Map<String, dynamic> o) {
+    final isDarkCard = Theme.of(context).brightness == Brightness.dark;
+    if (o['source'] == 'grab_ad') {
+      final fee = _orderAdFee(o);
+      final ts = o['createdAt'] as Timestamp?;
+      final timeStr = ts != null ? DateFormat('HH:mm').format(ts.toDate()) : '';
+      return Card(
+        margin: const EdgeInsets.only(bottom: 10),
+        elevation: 12,
+        color: isDarkCard ? const Color(0xFF451212) : const Color(0xFFFEE2E2),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: Colors.red.withOpacity(0.4), width: 0.8),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(13),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('$timeStr · #${o['orderCode'] ?? 'QC-GRAB'}',
+                          style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: isDarkCard ? Colors.red[200] : const Color(0xFF991B1B))),
+                      Text('📢 Quảng cáo GrabFood',
+                          style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w900, color: isDarkCard ? Colors.red[100] : const Color(0xFF991B1B))),
+                    ],
+                  ),
+                  const Chip(
+                    label: Text('QC Grab', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white)),
+                    backgroundColor: Color(0xFFEF4444),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ],
+              ),
+              if ((o['note'] ?? '').toString().trim().isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('${o['note']}', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: isDarkCard ? Colors.red[100] : const Color(0xFF7F1D1D))),
+                ),
+              const Divider(),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text('Trừ phí QC:', style: TextStyle(fontWeight: FontWeight.w700, color: isDarkCard ? Colors.red[200] : const Color(0xFF991B1B))),
+                  Text('-${fmtVnd(fee)}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Color(0xFFEF4444))),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     final status = o['status'] ?? 'new';
     final isPaid = o['paymentStatus'] == 'paid';
     final isQr = o['source'] == 'qr';
@@ -2446,8 +2520,6 @@ class _HomePageState extends State<HomePage> {
     final canEdit = status != 'cancelled' && (!isPaid || status == 'new' || status == 'doing');
     final shipFee = (o['shippingFee'] as num? ?? 0).toInt();
     final disc = (o['discount'] as num? ?? 0).toInt();
-
-    final isDarkCard = Theme.of(context).brightness == Brightness.dark;
     final isFocused = _focusedOrderCode != null && (o['orderCode']?.toString() ?? '') == _focusedOrderCode;
     final focusKind = _focusedOrderType ?? (status == 'cancelled' ? 'cancel' : 'new');
     final Color focusBorder = focusKind == 'cancel'
@@ -4835,9 +4907,11 @@ class _HomePageState extends State<HomePage> {
   Widget _buildOverviewTab(bool isDark) {
     final list = _revPeriod == 'today' ? _orders : _revRangeOrders;
     final valid = list.where((o) => _matchesChannel(o) && o['status'] != 'cancelled').toList();
+    final validOrdersCnt = valid.where((o) => o['source'] != 'grab_ad').length;
     final total = valid.fold<int>(0, (s, o) => s + _orderNet(o));
-    final grossSum = valid.fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+    final grossSum = valid.fold<int>(0, (s, o) => s + (o['source'] == 'grab_ad' ? 0 : (o['totalAmount'] as num? ?? 0).toInt()));
     final taxCommSum = valid.fold<int>(0, (s, o) => s + _orderTaxComm(o));
+    final adFeeSum = valid.fold<int>(0, (s, o) => s + _orderAdFee(o));
     final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + _orderNet(o));
     final debtSum = total - paidSum;
     final buckets = _buildOverviewBuckets(valid);
@@ -4925,15 +4999,15 @@ class _HomePageState extends State<HomePage> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(_channelFilter == 'grab' ? 'Thực nhận Grab (${valid.length} đơn)' : 'Doanh thu (${valid.length} đơn)',
+                        Text(_channelFilter == 'grab' ? 'Thực nhận Grab ($validOrdersCnt đơn)' : 'Doanh thu ($validOrdersCnt đơn)',
                             style: const TextStyle(color: Color(0xFF9333EA), fontWeight: FontWeight.bold)),
                         const SizedBox(height: 4),
                         Text(fmtVnd(total), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Color(0xFFD946EF))),
                         const SizedBox(height: 4),
                         Text(
                           _channelFilter == 'grab'
-                              ? 'Tổng đơn: ${fmtVnd(grossSum)} · Thuế & CK: -${fmtVnd(taxCommSum)}'
-                              : 'Đã nhận: ${fmtVnd(paidSum)} · Còn nợ: ${fmtVnd(debtSum)}${_channelFilter == 'all' && taxCommSum > 0 ? ' · Thuế & CK: -${fmtVnd(taxCommSum)}' : ''}',
+                              ? 'Tổng đơn: ${fmtVnd(grossSum)} · Thuế & CK: -${fmtVnd(taxCommSum)}${adFeeSum > 0 ? ' · QC: -${fmtVnd(adFeeSum)}' : ''}'
+                              : 'Đã nhận: ${fmtVnd(paidSum)} · Còn nợ: ${fmtVnd(debtSum)}${_channelFilter == 'all' && taxCommSum > 0 ? ' · Thuế & CK: -${fmtVnd(taxCommSum)}' : ''}${_channelFilter == 'all' && adFeeSum > 0 ? ' · QC: -${fmtVnd(adFeeSum)}' : ''}',
                           style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white60 : const Color(0xFF64748B)),
                         ),
                       ],
