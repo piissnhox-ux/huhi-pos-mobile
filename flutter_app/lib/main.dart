@@ -2993,175 +2993,217 @@ class _HomePageState extends State<HomePage> {
 
   void _openReceiptTemplateSheet() {
     final svc = HuhiPrinterService.instance;
-    final tpl = svc.template;
-    final shopCtrl = TextEditingController(text: tpl.shopName);
-    final titleCtrl = TextEditingController(text: tpl.headerTitle);
-    final addrCtrl = TextEditingController(text: tpl.shopAddress);
-    final footerCtrl = TextEditingController(text: tpl.footerText);
+    String editChannel = 'pos'; // 'pos' | 'grab'
+    ReceiptTemplate curTpl() => editChannel == 'grab' ? svc.templateGrab : svc.template;
+
+    final shopCtrl = TextEditingController(text: curTpl().shopName);
+    final titleCtrl = TextEditingController(text: curTpl().headerTitle);
+    final addrCtrl = TextEditingController(text: curTpl().shopAddress);
+    final footerCtrl = TextEditingController(text: curTpl().footerText);
+
+    void syncCtrlsFromTpl() {
+      final t = curTpl();
+      shopCtrl.text = t.shopName;
+      titleCtrl.text = t.headerTitle;
+      addrCtrl.text = t.shopAddress;
+      footerCtrl.text = t.footerText;
+    }
+
+    void flushCtrlsToTpl() {
+      final t = curTpl();
+      t.shopName = shopCtrl.text.trim();
+      t.headerTitle = titleCtrl.text.trim();
+      t.shopAddress = addrCtrl.text.trim();
+      t.footerText = footerCtrl.text.trim();
+    }
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setS) => DraggableScrollableSheet(
-          initialChildSize: 0.88,
-          minChildSize: 0.5,
-          maxChildSize: 0.95,
-          expand: false,
-          builder: (_, scrollCtrl) => Padding(
-            padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.edit_document, color: Color(0xFFD97706)),
-                      const SizedBox(width: 8),
-                      const Expanded(
-                        child: Text('Chỉnh sửa mẫu in đơn (Bill)', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
-                      ),
-                      IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: ListView(
-                    controller: scrollCtrl,
-                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        margin: const EdgeInsets.only(bottom: 12),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: Colors.black12),
+        builder: (ctx, setS) {
+          final tpl = curTpl();
+          return DraggableScrollableSheet(
+            initialChildSize: 0.90,
+            minChildSize: 0.5,
+            maxChildSize: 0.96,
+            expand: false,
+            builder: (_, scrollCtrl) => Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.edit_document, color: Color(0xFFD97706)),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text('Chỉnh sửa mẫu in đơn (Bill)', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
                         ),
-                        child: DefaultTextStyle(
-                          style: const TextStyle(color: Colors.black87, fontSize: 12, fontFamily: 'monospace'),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (shopCtrl.text.trim().isNotEmpty)
-                                Text(shopCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
-                              if (addrCtrl.text.trim().isNotEmpty)
-                                Text(addrCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
-                              if (titleCtrl.text.trim().isNotEmpty)
-                                Text(titleCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                              const Text('------------------------------', textAlign: TextAlign.center),
-                              if (tpl.showOrderMeta) const Text('Grab: #GF-128        26/12 09:45'),
-                              if (tpl.showCustomer) const Text('Khách: Khách GrabFood'),
-                              const Text('1x Đậu Hủ Bắc Thảo     25.000 đ'),
-                              if (tpl.showNoteAndMods) const Text('  + Hủ hì chiên (S)'),
-                              const Text('------------------------------', textAlign: TextAlign.center),
-                              const Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [Text('TỔNG CỘNG', style: TextStyle(fontWeight: FontWeight.w900)), Text('25.000 đ', style: TextStyle(fontWeight: FontWeight.w900))],
-                              ),
-                              if (tpl.showPaymentStatus)
-                                const Padding(
-                                  padding: EdgeInsets.only(top: 4),
-                                  child: Text('Nguồn: GrabFood (Đã thanh toán)', textAlign: TextAlign.center, style: TextStyle(fontSize: 11)),
-                                ),
-                              if (footerCtrl.text.trim().isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 4),
-                                  child: Text(footerCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      TextField(
-                        controller: shopCtrl,
-                        decoration: const InputDecoration(labelText: 'Tên quán (Header)'),
-                        onChanged: (_) => setS(() {}),
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: titleCtrl,
-                        decoration: const InputDecoration(labelText: 'Tiêu đề phiếu'),
-                        onChanged: (_) => setS(() {}),
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: addrCtrl,
-                        decoration: const InputDecoration(labelText: 'Địa chỉ / SĐT (để trống nếu không in)'),
-                        onChanged: (_) => setS(() {}),
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: footerCtrl,
-                        decoration: const InputDecoration(labelText: 'Lời cảm ơn (Footer)'),
-                        onChanged: (_) => setS(() {}),
-                      ),
-                      const SizedBox(height: 12),
-                      const Text('Cỡ chữ trên Bill', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
-                      const SizedBox(height: 6),
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(value: 'sm', label: Text('Nhỏ')),
-                          ButtonSegment(value: 'md', label: Text('Vừa')),
-                          ButtonSegment(value: 'lg', label: Text('Lớn')),
-                        ],
-                        selected: {tpl.fontScale},
-                        onSelectionChanged: (v) => setS(() => tpl.fontScale = v.first),
-                      ),
-                      const SizedBox(height: 8),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Hiện mã đơn & ngày giờ'),
-                        value: tpl.showOrderMeta,
-                        onChanged: (v) => setS(() => tpl.showOrderMeta = v),
-                      ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Hiện tên khách & vị trí/bàn'),
-                        value: tpl.showCustomer,
-                        onChanged: (v) => setS(() => tpl.showCustomer = v),
-                      ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Hiện topping & ghi chú món'),
-                        value: tpl.showNoteAndMods,
-                        onChanged: (v) => setS(() => tpl.showNoteAndMods = v),
-                      ),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('Hiện trạng thái thanh toán'),
-                        value: tpl.showPaymentStatus,
-                        onChanged: (v) => setS(() => tpl.showPaymentStatus = v),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD97706), padding: const EdgeInsets.symmetric(vertical: 13)),
-                      onPressed: () async {
-                        tpl.shopName = shopCtrl.text.trim();
-                        tpl.headerTitle = titleCtrl.text.trim();
-                        tpl.shopAddress = addrCtrl.text.trim();
-                        tpl.footerText = footerCtrl.text.trim();
-                        await svc.save();
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu mẫu in đơn!')));
-                        }
-                      },
-                      child: const Text('Lưu mẫu in đơn', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                        IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                    child: SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'pos', label: Text('Đơn ngoài app')),
+                        ButtonSegment(value: 'grab', label: Text('Đơn Grab')),
+                      ],
+                      selected: {editChannel},
+                      onSelectionChanged: (v) {
+                        flushCtrlsToTpl();
+                        setS(() {
+                          editChannel = v.first;
+                          syncCtrlsFromTpl();
+                        });
+                      },
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      controller: scrollCtrl,
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(14),
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: Colors.black12),
+                          ),
+                          child: DefaultTextStyle(
+                            style: const TextStyle(color: Colors.black87, fontSize: 12, fontFamily: 'monospace'),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (shopCtrl.text.trim().isNotEmpty)
+                                  Text(shopCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                                if (addrCtrl.text.trim().isNotEmpty)
+                                  Text(addrCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
+                                if (titleCtrl.text.trim().isNotEmpty)
+                                  Text(titleCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                                const Text('------------------------------', textAlign: TextAlign.center),
+                                if (tpl.showOrderMeta)
+                                  Text(editChannel == 'grab' ? 'Grab: #GF-676        26/12 09:45' : 'Mã: #DH488           26/12 09:45'),
+                                if (tpl.showCustomer)
+                                  Text(editChannel == 'grab' ? 'Khách: Đức Duy (0385250888)' : 'Vị trí: #Bàn 3 · Khách lẻ'),
+                                const Text('1x Đậu Hủ Bắc Thảo     25.000 đ'),
+                                if (tpl.showNoteAndMods) const Text('  + Hủ hì chiên (S)'),
+                                const Text('------------------------------', textAlign: TextAlign.center),
+                                const Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [Text('TỔNG CỘNG', style: TextStyle(fontWeight: FontWeight.w900)), Text('25.000 đ', style: TextStyle(fontWeight: FontWeight.w900))],
+                                ),
+                                if (tpl.showPaymentStatus)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      editChannel == 'grab' ? 'Nguồn: GrabFood (Đã thanh toán)' : 'Trạng thái: Đã thanh toán',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(fontSize: 11),
+                                    ),
+                                  ),
+                                if (footerCtrl.text.trim().isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(footerCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        TextField(
+                          controller: shopCtrl,
+                          decoration: const InputDecoration(labelText: 'Tên quán (Header)'),
+                          onChanged: (_) => setS(() {}),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: titleCtrl,
+                          decoration: const InputDecoration(labelText: 'Tiêu đề phiếu'),
+                          onChanged: (_) => setS(() {}),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: addrCtrl,
+                          decoration: const InputDecoration(labelText: 'Địa chỉ / SĐT (để trống nếu không in)'),
+                          onChanged: (_) => setS(() {}),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: footerCtrl,
+                          decoration: const InputDecoration(labelText: 'Lời cảm ơn (Footer)'),
+                          onChanged: (_) => setS(() {}),
+                        ),
+                        const SizedBox(height: 12),
+                        const Text('Cỡ chữ trên Bill', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                        const SizedBox(height: 6),
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(value: 'sm', label: Text('Nhỏ')),
+                            ButtonSegment(value: 'md', label: Text('Vừa')),
+                            ButtonSegment(value: 'lg', label: Text('Lớn')),
+                          ],
+                          selected: {tpl.fontScale},
+                          onSelectionChanged: (v) => setS(() => tpl.fontScale = v.first),
+                        ),
+                        const SizedBox(height: 8),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Hiện mã đơn & ngày giờ'),
+                          value: tpl.showOrderMeta,
+                          onChanged: (v) => setS(() => tpl.showOrderMeta = v),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Hiện tên khách & vị trí/bàn'),
+                          value: tpl.showCustomer,
+                          onChanged: (v) => setS(() => tpl.showCustomer = v),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Hiện topping & ghi chú món'),
+                          value: tpl.showNoteAndMods,
+                          onChanged: (v) => setS(() => tpl.showNoteAndMods = v),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Hiện trạng thái thanh toán'),
+                          value: tpl.showPaymentStatus,
+                          onChanged: (v) => setS(() => tpl.showPaymentStatus = v),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD97706), padding: const EdgeInsets.symmetric(vertical: 13)),
+                        onPressed: () async {
+                          flushCtrlsToTpl();
+                          await svc.save();
+                          if (mounted) setState(() {});
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu mẫu in đơn (Ngoài app & Grab)!')));
+                          }
+                        },
+                        child: const Text('Lưu mẫu in đơn', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

@@ -114,8 +114,13 @@ class HuhiPrinterService {
   static const _kBillKey = 'huhi_printer_bill_v1';
   static const _kLabelKey = 'huhi_printer_label_v1';
   static const _kTplKey = 'huhi_receipt_tpl_v1';
+  static const _kTplGrabKey = 'huhi_receipt_tpl_grab_v1';
 
   ReceiptTemplate template = ReceiptTemplate();
+  ReceiptTemplate templateGrab = ReceiptTemplate(headerTitle: 'PHIẾU ĐƠN GRABFOOD');
+
+  ReceiptTemplate templateForOrder(Map<String, dynamic> o) =>
+      o['source'] == 'grab' ? templateGrab : template;
 
   PrinterProfile bill = PrinterProfile(
     enabled: false,
@@ -161,6 +166,12 @@ class HuhiPrinterService {
         template = ReceiptTemplate.fromJson(Map<String, dynamic>.from(jsonDecode(tRaw) as Map));
       } catch (_) {}
     }
+    final tgRaw = sp.getString(_kTplGrabKey);
+    if (tgRaw != null && tgRaw.isNotEmpty) {
+      try {
+        templateGrab = ReceiptTemplate.fromJson(Map<String, dynamic>.from(jsonDecode(tgRaw) as Map));
+      } catch (_) {}
+    }
   }
 
   Future<void> save() async {
@@ -168,6 +179,7 @@ class HuhiPrinterService {
     await sp.setString(_kBillKey, jsonEncode(bill.toJson()));
     await sp.setString(_kLabelKey, jsonEncode(label.toJson()));
     await sp.setString(_kTplKey, jsonEncode(template.toJson()));
+    await sp.setString(_kTplGrabKey, jsonEncode(templateGrab.toJson()));
   }
 
   Future<List<String>> scanLanPrinters({int port = 9100}) async {
@@ -396,7 +408,7 @@ class HuhiPrinterService {
       y += 10;
     }
 
-    final tpl = template;
+    final tpl = templateForOrder(o);
     final scaleMul = switch (tpl.fontScale) {
       'sm' => 0.88,
       'lg' => 1.14,
