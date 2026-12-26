@@ -2394,25 +2394,35 @@ class _HomePageState extends State<HomePage> {
                 ),
                 Text(fmtVnd(revSum), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFFD97706))),
                 const Divider(),
-                Wrap(
-                  spacing: 24,
-                  runSpacing: 6,
-                  children: [
-                    if (_channelFilter == 'grab') ...[
-                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Tổng đơn', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
-                        Text(fmtVnd(grossSum), style: const TextStyle(fontWeight: FontWeight.w800)),
-                      ]),
-                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Thuế & CK', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
-                        Text('-${fmtVnd(taxCommSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
-                      ]),
-                      if (adFeeSum > 0)
-                        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('QC Grab', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
-                          Text('-${fmtVnd(adFeeSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
-                        ]),
-                    ] else ...[
+                if (_channelFilter == 'grab') ...[
+                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Tổng đơn', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                    Text(fmtVnd(grossSum), style: const TextStyle(fontWeight: FontWeight.w800)),
+                  ]),
+                  if (taxCommSum > 0 || adFeeSum > 0) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 24,
+                      runSpacing: 6,
+                      children: [
+                        if (taxCommSum > 0)
+                          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Thuế & CK', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                            Text('-${fmtVnd(taxCommSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
+                          ]),
+                        if (adFeeSum > 0)
+                          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('QC Grab', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                            Text('-${fmtVnd(adFeeSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
+                          ]),
+                      ],
+                    ),
+                  ],
+                ] else ...[
+                  Wrap(
+                    spacing: 24,
+                    runSpacing: 6,
+                    children: [
                       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text('Đã nhận', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
                         Text(fmtVnd(paidSum), style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -2421,19 +2431,28 @@ class _HomePageState extends State<HomePage> {
                         Text('Còn nợ', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
                         Text(fmtVnd(debtSum), style: TextStyle(fontWeight: FontWeight.w800, color: debtSum > 0 ? Colors.orange : null)),
                       ]),
-                      if (_channelFilter == 'all' && taxCommSum > 0)
-                        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('Thuế & CK', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
-                          Text('-${fmtVnd(taxCommSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
-                        ]),
-                      if (_channelFilter == 'all' && adFeeSum > 0)
-                        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('QC Grab', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
-                          Text('-${fmtVnd(adFeeSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
-                        ]),
                     ],
+                  ),
+                  if (_channelFilter == 'all' && (taxCommSum > 0 || adFeeSum > 0)) ...[
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 24,
+                      runSpacing: 6,
+                      children: [
+                        if (taxCommSum > 0)
+                          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('Thuế & CK', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                            Text('-${fmtVnd(taxCommSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
+                          ]),
+                        if (adFeeSum > 0)
+                          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('QC Grab', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                            Text('-${fmtVnd(adFeeSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
+                          ]),
+                      ],
+                    ),
                   ],
-                ),
+                ],
               ],
             ),
           ),
@@ -5006,9 +5025,9 @@ class _HomePageState extends State<HomePage> {
                         const SizedBox(height: 4),
                         Text(
                           _channelFilter == 'grab'
-                              ? 'Tổng đơn: ${fmtVnd(grossSum)} · Thuế & CK: -${fmtVnd(taxCommSum)}${adFeeSum > 0 ? ' · QC: -${fmtVnd(adFeeSum)}' : ''}'
-                              : 'Đã nhận: ${fmtVnd(paidSum)} · Còn nợ: ${fmtVnd(debtSum)}${_channelFilter == 'all' && taxCommSum > 0 ? ' · Thuế & CK: -${fmtVnd(taxCommSum)}' : ''}${_channelFilter == 'all' && adFeeSum > 0 ? ' · QC: -${fmtVnd(adFeeSum)}' : ''}',
-                          style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white60 : const Color(0xFF64748B)),
+                              ? 'Tổng đơn: ${fmtVnd(grossSum)}${(taxCommSum > 0 || adFeeSum > 0) ? '\n${taxCommSum > 0 ? 'Thuế & CK: -${fmtVnd(taxCommSum)}' : ''}${taxCommSum > 0 && adFeeSum > 0 ? ' · ' : ''}${adFeeSum > 0 ? 'QC: -${fmtVnd(adFeeSum)}' : ''}' : ''}'
+                              : 'Đã nhận: ${fmtVnd(paidSum)} · Còn nợ: ${fmtVnd(debtSum)}${_channelFilter == 'all' && (taxCommSum > 0 || adFeeSum > 0) ? '\n${taxCommSum > 0 ? 'Thuế & CK: -${fmtVnd(taxCommSum)}' : ''}${taxCommSum > 0 && adFeeSum > 0 ? ' · ' : ''}${adFeeSum > 0 ? 'QC: -${fmtVnd(adFeeSum)}' : ''}' : ''}',
+                          style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white60 : const Color(0xFF64748B), height: 1.4),
                         ),
                       ],
                     ),
