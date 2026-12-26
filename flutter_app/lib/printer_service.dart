@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:intl/intl.dart';
 import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -527,7 +528,20 @@ class HuhiPrinterService {
       drawTextC(tpl.headerTitle.trim(), size: fs(isSmall ? 18 : 22), weight: FontWeight.w800, bottomGap: gapBase + 1);
     }
     if (isGrab) {
-      drawTextC('GrabFood', size: fs(isSmall ? 22 : 26), weight: FontWeight.w600, bottomGap: 0);
+      final logoImg = await _loadAssetImage('assets/grabfood-logo.jpg');
+      if (logoImg != null) {
+        final targetW = isSmall ? 185.0 : 240.0;
+        final targetH = targetW * (logoImg.height / logoImg.width);
+        canvas.drawImageRect(
+          logoImg,
+          Rect.fromLTWH(0, 0, logoImg.width.toDouble(), logoImg.height.toDouble()),
+          Rect.fromLTWH(pad, y, targetW, targetH),
+          Paint(),
+        );
+        y += targetH + 2;
+      } else {
+        drawTextC('GrabFood', size: fs(isSmall ? 22 : 26), weight: FontWeight.w600, bottomGap: 0);
+      }
     } else if (tpl.shopName.trim().isNotEmpty) {
       drawTextC(tpl.shopName.trim(), size: fs(isSmall ? 22 : 26), weight: FontWeight.w900, bottomGap: 0);
     }
@@ -669,6 +683,17 @@ class HuhiPrinterService {
     final img = await pic.toImage(widthPx, heightPx);
     final bd = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
     return (bd!.buffer.asUint8List(), widthPx, heightPx);
+  }
+
+  Future<ui.Image?> _loadAssetImage(String assetPath) async {
+    try {
+      final bd = await rootBundle.load(assetPath);
+      final codec = await ui.instantiateImageCodec(bd.buffer.asUint8List());
+      final frame = await codec.getNextFrame();
+      return frame.image;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<ui.Image?> _fetchVietQrImage(int amount, String code) async {
