@@ -3086,50 +3086,50 @@ class _HomePageState extends State<HomePage> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                if (shopCtrl.text.trim().isNotEmpty)
-                                  Text(shopCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
-                                if (addrCtrl.text.trim().isNotEmpty)
-                                  Text(addrCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
                                 if (titleCtrl.text.trim().isNotEmpty)
-                                  Text(titleCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                                if (shopCtrl.text.trim().isNotEmpty || addrCtrl.text.trim().isNotEmpty || titleCtrl.text.trim().isNotEmpty)
-                                  const Text('------------------------------', textAlign: TextAlign.center),
+                                  Text(titleCtrl.text.trim(), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
+                                if (editChannel == 'grab')
+                                  const Text('GrabFood', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))
+                                else if (shopCtrl.text.trim().isNotEmpty)
+                                  Text(shopCtrl.text.trim(), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
                                 if (tpl.showOrderMeta)
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        editChannel == 'grab' ? 'Grab: #GF-676' : 'Mã: #DH488',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: switch (tpl.codeScale) { 'sm' => 11, 'lg' => 16, 'xl' => 19, _ => 12.5 },
-                                        ),
-                                      ),
-                                      const Text('26/12 09:45', style: TextStyle(fontSize: 11)),
-                                    ],
-                                  ),
-                                if (tpl.showCustomer)
-                                  Text(editChannel == 'grab' ? 'Khách: Đức Duy (0385250888)' : 'Vị trí: #Bàn 3 · Khách lẻ'),
-                                const Text('1x Đậu Hủ Bắc Thảo     25.000 đ'),
-                                if (tpl.showNoteAndMods) const Text('  + Hủ hì chiên (S)'),
-                                const Text('------------------------------', textAlign: TextAlign.center),
-                                const Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                  children: [Text('TỔNG CỘNG', style: TextStyle(fontWeight: FontWeight.w900)), Text('25.000 đ', style: TextStyle(fontWeight: FontWeight.w900))],
-                                ),
-                                if (tpl.showPaymentStatus)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 4),
-                                    child: Text(
-                                      editChannel == 'grab' ? 'Nguồn: GrabFood (Đã thanh toán)' : 'Trạng thái: Đã thanh toán',
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(fontSize: 11),
+                                  Text(
+                                    editChannel == 'grab' ? 'GF-676' : '#DH488',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: switch (tpl.codeScale) { 'sm' => 14, 'lg' => 20, 'xl' => 24, _ => 17 },
                                     ),
                                   ),
+                                if (tpl.showCustomer)
+                                  Text(
+                                    editChannel == 'grab' ? '2 sản phẩm cho Đức Duy' : '2 sản phẩm cho #Bàn 3',
+                                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
+                                  ),
+                                const Text('------------------------------', textAlign: TextAlign.center),
+                                if (tpl.showPrices)
+                                  const Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [Text('2x Đậu Hủ Bắc Thảo', style: TextStyle(fontWeight: FontWeight.w700)), Text('50.000 đ', style: TextStyle(fontWeight: FontWeight.w700))],
+                                  )
+                                else
+                                  const Text('2x  Đậu Hủ Bắc Thảo', style: TextStyle(fontWeight: FontWeight.w800)),
+                                if (tpl.showNoteAndMods) const Text('  • Hủ hì chiên (S)'),
+                                const Text('------------------------------', textAlign: TextAlign.center),
+                                if (tpl.showPrices)
+                                  const Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [Text('TỔNG CỘNG', style: TextStyle(fontWeight: FontWeight.w900)), Text('50.000 đ', style: TextStyle(fontWeight: FontWeight.w900))],
+                                  ),
+                                if (editChannel == 'grab' && shopCtrl.text.trim().isNotEmpty)
+                                  Text(shopCtrl.text.trim(), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
+                                if (addrCtrl.text.trim().isNotEmpty)
+                                  Text(addrCtrl.text.trim(), style: const TextStyle(fontSize: 11)),
+                                if (tpl.showOrderMeta)
+                                  const Text('Đã đặt lúc 09:45, 26/12', style: TextStyle(fontSize: 11)),
                                 if (footerCtrl.text.trim().isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 4),
-                                    child: Text(footerCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                  Text(
+                                    '${editChannel == 'grab' && tpl.showCustomer ? 'Ghi chú cho Đức Duy: ' : ''}${footerCtrl.text.trim()}',
+                                    style: const TextStyle(fontSize: 11),
                                   ),
                               ],
                             ),
@@ -3213,6 +3213,12 @@ class _HomePageState extends State<HomePage> {
                           title: const Text('Hiện topping & ghi chú món'),
                           value: tpl.showNoteAndMods,
                           onChanged: (v) => setS(() => tpl.showNoteAndMods = v),
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('Hiện giá tiền & tổng cộng'),
+                          value: tpl.showPrices,
+                          onChanged: (v) => setS(() => tpl.showPrices = v),
                         ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,

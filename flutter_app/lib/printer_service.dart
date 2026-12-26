@@ -68,6 +68,7 @@ class ReceiptTemplate {
   bool showCustomer;
   bool showNoteAndMods;
   bool showPaymentStatus;
+  bool showPrices;
   String fontScale; // 'sm' | 'md' | 'lg'
   String codeScale; // 'sm' | 'md' | 'lg' | 'xl'
   String lineSpacing; // 'tight' | 'normal' | 'loose'
@@ -81,6 +82,7 @@ class ReceiptTemplate {
     this.showCustomer = true,
     this.showNoteAndMods = true,
     this.showPaymentStatus = true,
+    this.showPrices = true,
     this.fontScale = 'md',
     this.codeScale = 'md',
     this.lineSpacing = 'tight',
@@ -95,12 +97,13 @@ class ReceiptTemplate {
         'showCustomer': showCustomer,
         'showNoteAndMods': showNoteAndMods,
         'showPaymentStatus': showPaymentStatus,
+        'showPrices': showPrices,
         'fontScale': fontScale,
         'codeScale': codeScale,
         'lineSpacing': lineSpacing,
       };
 
-  factory ReceiptTemplate.fromJson(Map<String, dynamic> j) => ReceiptTemplate(
+  factory ReceiptTemplate.fromJson(Map<String, dynamic> j, {bool defaultPrices = true}) => ReceiptTemplate(
         shopName: j['shopName']?.toString() ?? 'HUHI · ĐẬU HỦ & ĐỒ UỐNG',
         headerTitle: j['headerTitle']?.toString() ?? 'HÓA ĐƠN THANH TOÁN',
         shopAddress: j['shopAddress']?.toString() ?? '',
@@ -109,6 +112,7 @@ class ReceiptTemplate {
         showCustomer: j['showCustomer'] != false,
         showNoteAndMods: j['showNoteAndMods'] != false,
         showPaymentStatus: j['showPaymentStatus'] != false,
+        showPrices: j['showPrices'] != null ? j['showPrices'] == true : defaultPrices,
         fontScale: j['fontScale']?.toString() ?? 'md',
         codeScale: j['codeScale']?.toString() ?? 'md',
         lineSpacing: j['lineSpacing']?.toString() ?? 'tight',
@@ -125,7 +129,13 @@ class HuhiPrinterService {
   static const _kTplGrabKey = 'huhi_receipt_tpl_grab_v1';
 
   ReceiptTemplate template = ReceiptTemplate();
-  ReceiptTemplate templateGrab = ReceiptTemplate(headerTitle: 'PHIẾU ĐƠN GRABFOOD');
+  ReceiptTemplate templateGrab = ReceiptTemplate(
+    headerTitle: 'BẢN GIAO CHO KHÁCH HÀNG',
+    shopName: 'HUHI · ĐẬU HỦ & ĐỒ UỐNG',
+    footerText: 'Vui lòng kiểm tra hoá đơn trên ứng dụng.',
+    showPrices: false,
+    codeScale: 'xl',
+  );
 
   ReceiptTemplate templateForOrder(Map<String, dynamic> o) =>
       o['source'] == 'grab' ? templateGrab : template;
@@ -177,7 +187,7 @@ class HuhiPrinterService {
     final tgRaw = sp.getString(_kTplGrabKey);
     if (tgRaw != null && tgRaw.isNotEmpty) {
       try {
-        templateGrab = ReceiptTemplate.fromJson(Map<String, dynamic>.from(jsonDecode(tgRaw) as Map));
+        templateGrab = ReceiptTemplate.fromJson(Map<String, dynamic>.from(jsonDecode(tgRaw) as Map), defaultPrices: false);
       } catch (_) {}
     }
   }
@@ -485,88 +495,100 @@ class HuhiPrinterService {
     // Paint a big white background first (up to 4000px, cropped at endHeight)
     canvas.drawRect(Rect.fromLTWH(0, 0, widthPx.toDouble(), 4000), Paint()..color = const Color(0xFFFFFFFF));
 
-    final hasHeader = tpl.shopName.trim().isNotEmpty || tpl.shopAddress.trim().isNotEmpty || tpl.headerTitle.trim().isNotEmpty;
-    if (tpl.shopName.trim().isNotEmpty) {
-      drawTextC(tpl.shopName.trim(), size: fs(isSmall ? 24 : 30), weight: FontWeight.w900, align: TextAlign.center, bottomGap: gapBase);
-    }
-    if (tpl.shopAddress.trim().isNotEmpty) {
-      drawTextC(tpl.shopAddress.trim(), size: fs(isSmall ? 15 : 18), weight: FontWeight.w500, align: TextAlign.center, bottomGap: gapBase);
-    }
-    if (tpl.headerTitle.trim().isNotEmpty) {
-      drawTextC(tpl.headerTitle.trim(), size: fs(isSmall ? 18 : 22), weight: FontWeight.w700, align: TextAlign.center, bottomGap: gapBase + 1);
-    }
-    if (hasHeader) drawDashedC();
-
-    final nowStr = DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now());
+    final nowStr = DateFormat('HH:mm, dd/MM').format(DateTime.now());
     final code = o['orderCode']?.toString() ?? '';
     final tableName = (o['tableName'] ?? '').toString();
-    final custName = (o['customerName'] ?? '').toString();
+    final rawCust = (o['customerName'] ?? '').toString();
+    final custNoPhone = rawCust.replaceAll(RegExp(r'\s*\([^)]*\)\s*'), ' ').trim();
     final orderNote = (o['note'] ?? '').toString();
     final isGrab = o['source'] == 'grab';
+    final items = (o['items'] as List? ?? []);
+    final totalQty = items.fold<int>(0, (s, raw) => s + ((raw as Map)['qty'] as num? ?? 1).toInt());
 
+    if (tpl.headerTitle.trim().isNotEmpty) {
+      drawTextC(tpl.headerTitle.trim(), size: fs(isSmall ? 18 : 22), weight: FontWeight.w800, bottomGap: gapBase + 1);
+    }
+    if (isGrab) {
+      drawTextC('GrabFood', size: fs(isSmall ? 22 : 26), weight: FontWeight.w600, bottomGap: 0);
+    } else if (tpl.shopName.trim().isNotEmpty) {
+      drawTextC(tpl.shopName.trim(), size: fs(isSmall ? 22 : 26), weight: FontWeight.w900, bottomGap: 0);
+    }
     if (tpl.showOrderMeta) {
       final codeSize = switch (tpl.codeScale) {
-        'sm' => fs(isSmall ? 16 : 19),
-        'lg' => fs(isSmall ? 24 : 28),
-        'xl' => fs(isSmall ? 29 : 34),
-        _ => fs(isSmall ? 18 : 21),
+        'sm' => fs(isSmall ? 22 : 26),
+        'lg' => fs(isSmall ? 34 : 42),
+        'xl' => fs(isSmall ? 40 : 48),
+        _ => fs(isSmall ? 28 : 34),
       };
-      drawRowC('${isGrab ? "Grab" : "Mã"}: #$code', nowStr, size: codeSize, weight: FontWeight.w900);
+      drawTextC(isGrab ? code : '#$code', size: codeSize, weight: FontWeight.w900, bottomGap: gapBase);
     }
     if (tpl.showCustomer) {
-      if (tableName.isNotEmpty) {
-        drawTextC('Vị trí: #$tableName', size: fs(isSmall ? 20 : 24), weight: FontWeight.w900);
-      }
-      if (custName.isNotEmpty) {
-        drawTextC('Khách: $custName', size: fs(isSmall ? 18 : 21), weight: FontWeight.w700);
-      }
+      final targetLbl = tableName.isNotEmpty
+          ? '#$tableName${custNoPhone.isNotEmpty && custNoPhone != 'Khách lẻ' ? ' · $custNoPhone' : ''}'
+          : (custNoPhone.isNotEmpty ? custNoPhone : 'Khách lẻ');
+      drawTextC('$totalQty sản phẩm cho $targetLbl', size: fs(isSmall ? 19 : 23), weight: FontWeight.w700, bottomGap: gapBase);
     }
-    if (tpl.showNoteAndMods && orderNote.isNotEmpty) {
-      drawTextC('Ghi chú: $orderNote', size: fs(isSmall ? 17 : 20), weight: FontWeight.w600);
-    }
-    if (tpl.showOrderMeta || tpl.showCustomer || (tpl.showNoteAndMods && orderNote.isNotEmpty)) {
-      drawDashedC();
-    }
+    drawDashedC();
 
-    final items = (o['items'] as List? ?? []);
     for (final raw in items) {
       final it = Map<String, dynamic>.from(raw as Map);
       final name = it['name']?.toString() ?? '';
       final qty = (it['qty'] as num?)?.toInt() ?? 1;
       final price = (it['unitPrice'] as num?)?.toInt() ?? 0;
-      drawRowC('${qty}x $name', _fmtVnd(price * qty), size: fs(isSmall ? 19 : 23), weight: FontWeight.w700, bottomGap: gapBase);
+      if (tpl.showPrices) {
+        drawRowC('${qty}x $name', _fmtVnd(price * qty), size: fs(isSmall ? 19 : 23), weight: FontWeight.w800, bottomGap: gapBase);
+      } else {
+        drawTextC('${qty}x  $name', size: fs(isSmall ? 20 : 24), weight: FontWeight.w800, bottomGap: gapBase);
+      }
       if (tpl.showNoteAndMods) {
-        final mods = (it['modifiers'] as List? ?? []);
-        if (mods.isNotEmpty) {
-          final modTxt = mods.map((m) => (m['qty'] ?? 1) > 1 ? '${m['qty']}x ${m['name']}' : '${m['name']}').join(', ');
-          drawTextC('  + $modTxt', size: fs(isSmall ? 16 : 19), weight: FontWeight.w500, bottomGap: gapBase);
-        }
-        final iNote = (it['note'] ?? '').toString();
+        final iNote = (it['note'] ?? '').toString().trim();
         if (iNote.isNotEmpty) {
-          drawTextC('  * $iNote', size: fs(isSmall ? 16 : 19), weight: FontWeight.w600, bottomGap: gapBase);
+          drawTextC('  ($iNote)', size: fs(isSmall ? 17 : 20), weight: FontWeight.w600, bottomGap: gapBase);
+        }
+        final mods = (it['modifiers'] as List? ?? []);
+        for (final m in mods) {
+          final mName = (m['name'] ?? '').toString();
+          final mQty = (m['qty'] as num?)?.toInt() ?? 1;
+          if (mName.isEmpty) continue;
+          drawTextC('  • ${mQty > 1 ? '${mQty}x ' : ''}$mName', size: fs(isSmall ? 17 : 20), weight: FontWeight.w500, bottomGap: gapBase);
         }
       }
       y += gapBase;
     }
 
-    drawDashedC();
-    final ship = (o['shippingFee'] as num?)?.toInt() ?? 0;
-    final disc = (o['discount'] as num?)?.toInt() ?? 0;
-    final total = (o['totalAmount'] as num?)?.toInt() ?? 0;
-    if (ship > 0) drawRowC('Phí ship', _fmtVnd(ship), size: fs(isSmall ? 18 : 21), weight: FontWeight.w600);
-    if (disc > 0) drawRowC('Giảm giá', '-${_fmtVnd(disc)}', size: fs(isSmall ? 18 : 21), weight: FontWeight.w600);
-    drawRowC('TỔNG CỘNG', _fmtVnd(total), size: fs(isSmall ? 24 : 30), weight: FontWeight.w900, bottomGap: gapBase + 1);
+    if (tpl.showNoteAndMods && orderNote.isNotEmpty) {
+      drawTextC('* $orderNote', size: fs(isSmall ? 17 : 20), weight: FontWeight.w700, bottomGap: gapBase);
+    }
 
-    if (tpl.showPaymentStatus) {
+    drawDashedC();
+    if (tpl.showPrices) {
+      final ship = (o['shippingFee'] as num?)?.toInt() ?? 0;
+      final disc = (o['discount'] as num?)?.toInt() ?? 0;
+      final total = (o['totalAmount'] as num?)?.toInt() ?? 0;
+      if (ship > 0) drawRowC('Phí ship', _fmtVnd(ship), size: fs(isSmall ? 18 : 21), weight: FontWeight.w600);
+      if (disc > 0) drawRowC('Giảm giá', '-${_fmtVnd(disc)}', size: fs(isSmall ? 18 : 21), weight: FontWeight.w600);
+      drawRowC('TỔNG CỘNG', _fmtVnd(total), size: fs(isSmall ? 24 : 30), weight: FontWeight.w900, bottomGap: gapBase + 1);
+    }
+    if (tpl.shopName.trim().isNotEmpty && isGrab) {
+      drawTextC(tpl.shopName.trim(), size: fs(isSmall ? 16 : 19), weight: FontWeight.w800, bottomGap: gapBase);
+    }
+    if (tpl.shopAddress.trim().isNotEmpty) {
+      drawTextC(tpl.shopAddress.trim(), size: fs(isSmall ? 15 : 18), weight: FontWeight.w500, bottomGap: gapBase);
+    }
+    if (tpl.showOrderMeta) {
+      drawTextC('Đã đặt lúc $nowStr', size: fs(isSmall ? 15 : 18), weight: FontWeight.w600, bottomGap: gapBase);
+    }
+    if (tpl.showPaymentStatus && tpl.showPrices) {
       final paidText = isGrab
           ? 'Nguồn: GrabFood (Đã thanh toán)'
           : (o['paymentStatus'] == 'paid'
               ? 'Trạng thái: Đã thanh toán'
               : (o['paymentMethod'] == 'vietqr' ? 'Chuyển khoản · Chờ thanh toán' : 'Tiền mặt · Chờ thanh toán'));
-      drawTextC(paidText, size: fs(isSmall ? 17 : 20), weight: FontWeight.w600, align: TextAlign.center, bottomGap: gapBase + 2);
+      drawTextC(paidText, size: fs(isSmall ? 16 : 19), weight: FontWeight.w600, bottomGap: gapBase);
     }
     if (tpl.footerText.trim().isNotEmpty) {
-      drawTextC(tpl.footerText.trim(), size: fs(isSmall ? 17 : 20), weight: FontWeight.w700, align: TextAlign.center, bottomGap: tpl.lineSpacing == 'tight' ? 10 : 20);
+      final prefix = (tpl.showCustomer && custNoPhone.isNotEmpty && isGrab) ? 'Ghi chú cho $custNoPhone: ' : '';
+      drawTextC('$prefix${tpl.footerText.trim()}', size: fs(isSmall ? 15 : 18), weight: FontWeight.w600, bottomGap: tpl.lineSpacing == 'tight' ? 8 : 16);
     } else {
       y += (tpl.lineSpacing == 'tight' ? 6 : 14);
     }
