@@ -2164,6 +2164,20 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  int _orderNet(Map<String, dynamic> o) {
+    final isGrab = o['source'] == 'grab';
+    final net = (o['netAmount'] as num? ?? 0).toInt();
+    final gross = (o['totalAmount'] as num? ?? 0).toInt();
+    return (isGrab && net > 0) ? net : gross;
+  }
+
+  int _orderTaxComm(Map<String, dynamic> o) {
+    final isGrab = o['source'] == 'grab';
+    final net = (o['netAmount'] as num? ?? 0).toInt();
+    final gross = (o['totalAmount'] as num? ?? 0).toInt();
+    return (isGrab && net > 0) ? max(0, gross - net) : 0;
+  }
+
   bool _matchesChannel(Map<String, dynamic> o) {
     final isGrab = o['source'] == 'grab';
     if (_channelFilter == 'grab') return isGrab;
@@ -2267,8 +2281,10 @@ class _HomePageState extends State<HomePage> {
     }
 
     final valid = source.where((o) => _matchesChannel(o) && o['status'] != 'cancelled' && (_kdsSourceFilter == 'all' || (o['source'] ?? 'pos') == _kdsSourceFilter)).toList();
-    final revSum = valid.fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
-    final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+    final revSum = valid.fold<int>(0, (s, o) => s + _orderNet(o));
+    final grossSum = valid.fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+    final taxCommSum = valid.fold<int>(0, (s, o) => s + _orderTaxComm(o));
+    final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + _orderNet(o));
     final debtSum = revSum - paidSum;
 
     const periodOpts = [
@@ -2363,29 +2379,40 @@ class _HomePageState extends State<HomePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Doanh thu (${valid.length} đơn hợp lệ)', style: TextStyle(fontSize: 12, color: isDark ? Colors.white60 : Colors.black54, fontWeight: FontWeight.w700)),
+                Text(
+                  _channelFilter == 'grab' ? 'Thực nhận Grab (${valid.length} đơn hợp lệ)' : 'Doanh thu (${valid.length} đơn hợp lệ)',
+                  style: TextStyle(fontSize: 12, color: isDark ? Colors.white60 : Colors.black54, fontWeight: FontWeight.w700),
+                ),
                 Text(fmtVnd(revSum), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFFD97706))),
                 const Divider(),
-                Row(
+                Wrap(
+                  spacing: 24,
+                  runSpacing: 6,
                   children: [
-                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Đã nhận', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
-                      Text(fmtVnd(paidSum), style: const TextStyle(fontWeight: FontWeight.w800)),
-                    ]),
-                    const SizedBox(width: 28),
-                    Builder(builder: (_) {
-                      if (_channelFilter == 'grab') {
-                        final netSum = valid.fold<int>(0, (s, o) => s + (o['netAmount'] as num? ?? 0).toInt());
-                        return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('Thực nhận', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
-                          Text(fmtVnd(netSum), style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF16A34A))),
-                        ]);
-                      }
-                      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    if (_channelFilter == 'grab') ...[
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Tổng đơn', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                        Text(fmtVnd(grossSum), style: const TextStyle(fontWeight: FontWeight.w800)),
+                      ]),
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Thuế & CK', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                        Text('-${fmtVnd(taxCommSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
+                      ]),
+                    ] else ...[
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Đã nhận', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                        Text(fmtVnd(paidSum), style: const TextStyle(fontWeight: FontWeight.w800)),
+                      ]),
+                      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text('Còn nợ', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
                         Text(fmtVnd(debtSum), style: TextStyle(fontWeight: FontWeight.w800, color: debtSum > 0 ? Colors.orange : null)),
-                      ]);
-                    }),
+                      ]),
+                      if (_channelFilter == 'all' && taxCommSum > 0)
+                        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('Thuế & CK', style: TextStyle(fontSize: 11.5, color: isDark ? Colors.white60 : Colors.black54)),
+                          Text('-${fmtVnd(taxCommSum)}', style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.red)),
+                        ]),
+                    ],
                   ],
                 ),
               ],
@@ -2554,7 +2581,7 @@ class _HomePageState extends State<HomePage> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const Text('Thực nhận (sau thuế & CK):', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF16A34A))),
-                    Text(fmtVnd((o['netAmount'] as num).toInt()), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: Color(0xFF16A34A))),
+                    Text(fmtVnd((o['netAmount'] as num).toInt()), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Color(0xFF16A34A))),
                   ],
                 ),
               ),
@@ -4696,7 +4723,7 @@ class _HomePageState extends State<HomePage> {
         final ts = o['createdAt'];
         if (ts is Timestamp) {
           final dt = ts.toDate().toUtc().add(const Duration(hours: 7));
-          sums[(dt.hour ~/ 2).clamp(0, 11)] += (o['totalAmount'] as num? ?? 0).toInt();
+          sums[(dt.hour ~/ 2).clamp(0, 11)] += _orderNet(o);
         }
       }
       return [
@@ -4716,7 +4743,7 @@ class _HomePageState extends State<HomePage> {
         if (dk.length >= 10) {
           final day = int.tryParse(dk.substring(8, 10)) ?? 1;
           final idx = day <= 7 ? 0 : day <= 14 ? 1 : day <= 21 ? 2 : day <= 28 ? 3 : 4;
-          sums[idx] += (o['totalAmount'] as num? ?? 0).toInt();
+          sums[idx] += _orderNet(o);
         }
       }
       final labels = ['1-7/$mm', '8-14/$mm', '15-21/$mm', '22-28/$mm', lastDay > 29 ? '29-$lastDay/$mm' : '29/$mm'];
@@ -4728,7 +4755,7 @@ class _HomePageState extends State<HomePage> {
         final dk = (o['dayKey'] ?? '').toString();
         if (dk.length >= 7) {
           final ym = dk.substring(0, 7);
-          byYm[ym] = (byYm[ym] ?? 0) + (o['totalAmount'] as num? ?? 0).toInt();
+          byYm[ym] = (byYm[ym] ?? 0) + _orderNet(o);
         }
       }
       final keys = byYm.keys.toList()..sort();
@@ -4741,7 +4768,7 @@ class _HomePageState extends State<HomePage> {
     final byDay = <String, int>{};
     for (final o in valid) {
       final dk = (o['dayKey'] ?? '').toString();
-      if (dk.isNotEmpty) byDay[dk] = (byDay[dk] ?? 0) + (o['totalAmount'] as num? ?? 0).toInt();
+      if (dk.isNotEmpty) byDay[dk] = (byDay[dk] ?? 0) + _orderNet(o);
     }
     final keys = byDay.keys.toList()..sort();
     final step = keys.length > 8 ? (keys.length / 5).ceil() : 1;
@@ -4808,8 +4835,11 @@ class _HomePageState extends State<HomePage> {
   Widget _buildOverviewTab(bool isDark) {
     final list = _revPeriod == 'today' ? _orders : _revRangeOrders;
     final valid = list.where((o) => _matchesChannel(o) && o['status'] != 'cancelled').toList();
-    final total = valid.fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
-    final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+    final total = valid.fold<int>(0, (s, o) => s + _orderNet(o));
+    final grossSum = valid.fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+    final taxCommSum = valid.fold<int>(0, (s, o) => s + _orderTaxComm(o));
+    final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + _orderNet(o));
+    final debtSum = total - paidSum;
     final buckets = _buildOverviewBuckets(valid);
     final maxBucket = max(1, buckets.fold<int>(0, (m, b) => max(m, b.value)));
     final isOtherActive = !const {'today', 'yesterday', 'month'}.contains(_revPeriod);
@@ -4895,17 +4925,17 @@ class _HomePageState extends State<HomePage> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Doanh thu (${valid.length} đơn)', style: const TextStyle(color: Color(0xFF9333EA), fontWeight: FontWeight.bold)),
+                        Text(_channelFilter == 'grab' ? 'Thực nhận Grab (${valid.length} đơn)' : 'Doanh thu (${valid.length} đơn)',
+                            style: const TextStyle(color: Color(0xFF9333EA), fontWeight: FontWeight.bold)),
                         const SizedBox(height: 4),
                         Text(fmtVnd(total), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w900, color: Color(0xFFD946EF))),
                         const SizedBox(height: 4),
-                        Builder(builder: (_) {
-                          if (_channelFilter == 'grab') {
-                            final netSum = valid.fold<int>(0, (s, o) => s + (o['netAmount'] as num? ?? 0).toInt());
-                            return Text('Đã nhận: ${fmtVnd(paidSum)} · Thực nhận: ${fmtVnd(netSum)}', style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white60 : const Color(0xFF64748B)));
-                          }
-                          return Text('Đã nhận: ${fmtVnd(paidSum)} · Còn nợ: ${fmtVnd(total - paidSum)}', style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white60 : const Color(0xFF64748B)));
-                        }),
+                        Text(
+                          _channelFilter == 'grab'
+                              ? 'Tổng đơn: ${fmtVnd(grossSum)} · Thuế & CK: -${fmtVnd(taxCommSum)}'
+                              : 'Đã nhận: ${fmtVnd(paidSum)} · Còn nợ: ${fmtVnd(debtSum)}${_channelFilter == 'all' && taxCommSum > 0 ? ' · Thuế & CK: -${fmtVnd(taxCommSum)}' : ''}',
+                          style: TextStyle(fontSize: 12.5, color: isDark ? Colors.white60 : const Color(0xFF64748B)),
+                        ),
                       ],
                     ),
                     Container(
