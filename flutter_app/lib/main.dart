@@ -342,9 +342,7 @@ class _LoginPageState extends State<LoginPage> {
     final warn = widget.unauthorizedEmail != null
         ? 'Tài khoản ${widget.unauthorizedEmail} không có quyền vào Bếp HUHI.'
         : null;
-    return Stack(
-      children: [
-        Scaffold(
+    return Scaffold(
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -7193,9 +7191,7 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
     final isDarkPage = Theme.of(context).brightness == Brightness.dark;
     final subColor = isDarkPage ? Colors.white54 : const Color(0xFF64748B);
 
-    return Stack(
-      children: [
-        Scaffold(
+    return Scaffold(
       backgroundColor: isDarkPage ? const Color(0xFF040B14) : const Color(0xFFFFFBEB),
       appBar: AppBar(
         title: Text('Hóa đơn #$code', style: const TextStyle(fontWeight: FontWeight.w900)),
