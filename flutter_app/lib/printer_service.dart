@@ -415,7 +415,7 @@ class HuhiPrinterService {
             }
           } catch (_) {}
         }
-        if (!okWrite) return 'Gửi dữ liệu in Bluetooth thất bại.';
+        if (!okWrite) return 'Gửi dữ liệu in Bluetooth thất bại (${_lastBtErr ?? "unknown"}).';
         return null;
       } catch (e) {
         return 'Lỗi in Bluetooth: $e';
@@ -995,19 +995,34 @@ class HuhiPrinterService {
     return bd!.buffer.asUint8List();
   }
 
+  String? _lastBtErr;
+
   Future<bool> _writeBluetoothChunked(List<int> bytes) async {
-    const chunkSize = 180;
-    if (bytes.length <= chunkSize) {
-      return PrintBluetoothThermal.writeBytes(bytes).timeout(const Duration(seconds: 8), onTimeout: () => false);
+    _lastBtErr = null;
+    for (final chunkSize in const [96, 48, 20]) {
+      var okAll = true;
+      for (var i = 0; i < bytes.length; i += chunkSize) {
+        final end = (i + chunkSize < bytes.length) ? i + chunkSize : bytes.length;
+        final slice = bytes.sublist(i, end);
+        var ok = await PrintBluetoothThermal.writeBytes(slice)
+            .timeout(const Duration(seconds: 8), onTimeout: () => false);
+        if (!ok) {
+          await Future.delayed(const Duration(milliseconds: 90));
+          ok = await PrintBluetoothThermal.writeBytes(slice)
+              .timeout(const Duration(seconds: 8), onTimeout: () => false);
+        }
+        if (!ok) {
+          _lastBtErr = 'chunk=$chunkSize @ $i/${bytes.length}';
+          okAll = false;
+          // If first chunk failed with this chunkSize, try smaller chunkSize; otherwise abort
+          if (i > 0) return false;
+          break;
+        }
+        await Future.delayed(const Duration(milliseconds: 28));
+      }
+      if (okAll) return true;
     }
-    for (var i = 0; i < bytes.length; i += chunkSize) {
-      final end = (i + chunkSize < bytes.length) ? i + chunkSize : bytes.length;
-      final ok = await PrintBluetoothThermal.writeBytes(bytes.sublist(i, end))
-          .timeout(const Duration(seconds: 8), onTimeout: () => false);
-      if (!ok) return false;
-      await Future.delayed(const Duration(milliseconds: 12));
-    }
-    return true;
+    return false;
   }
 
   /// ESC/POS GS v 0 monochrome raster in 128-row bands (prevents buffer overflow on 58mm BLE printers).
