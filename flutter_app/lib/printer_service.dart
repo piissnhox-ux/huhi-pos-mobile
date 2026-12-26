@@ -70,6 +70,7 @@ class ReceiptTemplate {
   bool showPaymentStatus;
   String fontScale; // 'sm' | 'md' | 'lg'
   String codeScale; // 'sm' | 'md' | 'lg' | 'xl'
+  String lineSpacing; // 'tight' | 'normal' | 'loose'
 
   ReceiptTemplate({
     this.shopName = 'HUHI · ĐẬU HỦ & ĐỒ UỐNG',
@@ -82,6 +83,7 @@ class ReceiptTemplate {
     this.showPaymentStatus = true,
     this.fontScale = 'md',
     this.codeScale = 'md',
+    this.lineSpacing = 'tight',
   });
 
   Map<String, dynamic> toJson() => {
@@ -95,6 +97,7 @@ class ReceiptTemplate {
         'showPaymentStatus': showPaymentStatus,
         'fontScale': fontScale,
         'codeScale': codeScale,
+        'lineSpacing': lineSpacing,
       };
 
   factory ReceiptTemplate.fromJson(Map<String, dynamic> j) => ReceiptTemplate(
@@ -108,6 +111,7 @@ class ReceiptTemplate {
         showPaymentStatus: j['showPaymentStatus'] != false,
         fontScale: j['fontScale']?.toString() ?? 'md',
         codeScale: j['codeScale']?.toString() ?? 'md',
+        lineSpacing: j['lineSpacing']?.toString() ?? 'tight',
       );
 }
 
@@ -418,21 +422,80 @@ class HuhiPrinterService {
       'lg' => 1.14,
       _ => 1.0,
     };
+    final lineH = switch (tpl.lineSpacing) {
+      'tight' => 1.05,
+      'loose' => 1.35,
+      _ => 1.18,
+    };
+    final gapBase = switch (tpl.lineSpacing) {
+      'tight' => 1.0,
+      'loose' => 5.0,
+      _ => 3.0,
+    };
+    y = tpl.lineSpacing == 'tight' ? 6 : 12;
     double fs(double base) => base * scaleMul;
+
+    double drawTextC(
+      String text, {
+      double size = 22,
+      FontWeight weight = FontWeight.w500,
+      TextAlign align = TextAlign.left,
+      double? bottomGap,
+    }) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(color: const Color(0xFF000000), fontSize: size, fontWeight: weight, height: lineH),
+        ),
+        textDirection: ui.TextDirection.ltr,
+        textAlign: align,
+      )..layout(maxWidth: maxW);
+      double dx = pad;
+      if (align == TextAlign.center) dx = pad + (maxW - tp.width) / 2;
+      if (align == TextAlign.right) dx = widthPx - pad - tp.width;
+      tp.paint(canvas, Offset(dx, y));
+      y += tp.height + (bottomGap ?? gapBase);
+      return tp.height;
+    }
+
+    void drawRowC(String left, String right, {double size = 21, FontWeight weight = FontWeight.w600, double? bottomGap}) {
+      final rp = TextPainter(
+        text: TextSpan(text: right, style: TextStyle(color: const Color(0xFF000000), fontSize: size, fontWeight: weight, height: lineH)),
+        textDirection: ui.TextDirection.ltr,
+      )..layout();
+      final lw = (maxW - rp.width - 10).clamp(60.0, maxW);
+      final lp = TextPainter(
+        text: TextSpan(text: left, style: TextStyle(color: const Color(0xFF000000), fontSize: size, fontWeight: weight, height: lineH)),
+        textDirection: ui.TextDirection.ltr,
+      )..layout(maxWidth: lw);
+      lp.paint(canvas, Offset(pad, y));
+      rp.paint(canvas, Offset(widthPx - pad - rp.width, y));
+      y += (lp.height > rp.height ? lp.height : rp.height) + (bottomGap ?? gapBase);
+    }
+
+    void drawDashedC() {
+      y += gapBase;
+      final p = Paint()..color = const Color(0xFF000000)..strokeWidth = 2;
+      for (double x = pad; x < widthPx - pad; x += 12) {
+        canvas.drawLine(Offset(x, y), Offset((x + 7).clamp(pad, widthPx - pad), y), p);
+      }
+      y += gapBase + 3;
+    }
 
     // Paint a big white background first (up to 4000px, cropped at endHeight)
     canvas.drawRect(Rect.fromLTWH(0, 0, widthPx.toDouble(), 4000), Paint()..color = const Color(0xFFFFFFFF));
 
+    final hasHeader = tpl.shopName.trim().isNotEmpty || tpl.shopAddress.trim().isNotEmpty || tpl.headerTitle.trim().isNotEmpty;
     if (tpl.shopName.trim().isNotEmpty) {
-      drawText(tpl.shopName.trim(), size: fs(isSmall ? 24 : 30), weight: FontWeight.w900, align: TextAlign.center, bottomGap: 2);
+      drawTextC(tpl.shopName.trim(), size: fs(isSmall ? 24 : 30), weight: FontWeight.w900, align: TextAlign.center, bottomGap: gapBase);
     }
     if (tpl.shopAddress.trim().isNotEmpty) {
-      drawText(tpl.shopAddress.trim(), size: fs(isSmall ? 15 : 18), weight: FontWeight.w500, align: TextAlign.center, bottomGap: 3);
+      drawTextC(tpl.shopAddress.trim(), size: fs(isSmall ? 15 : 18), weight: FontWeight.w500, align: TextAlign.center, bottomGap: gapBase);
     }
     if (tpl.headerTitle.trim().isNotEmpty) {
-      drawText(tpl.headerTitle.trim(), size: fs(isSmall ? 18 : 22), weight: FontWeight.w700, align: TextAlign.center, bottomGap: 6);
+      drawTextC(tpl.headerTitle.trim(), size: fs(isSmall ? 18 : 22), weight: FontWeight.w700, align: TextAlign.center, bottomGap: gapBase + 1);
     }
-    drawDashed();
+    if (hasHeader) drawDashedC();
 
     final nowStr = DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now());
     final code = o['orderCode']?.toString() ?? '';
@@ -448,21 +511,21 @@ class HuhiPrinterService {
         'xl' => fs(isSmall ? 29 : 34),
         _ => fs(isSmall ? 18 : 21),
       };
-      drawRow('${isGrab ? "Grab" : "Mã"}: #$code', nowStr, size: codeSize, weight: FontWeight.w900);
+      drawRowC('${isGrab ? "Grab" : "Mã"}: #$code', nowStr, size: codeSize, weight: FontWeight.w900);
     }
     if (tpl.showCustomer) {
       if (tableName.isNotEmpty) {
-        drawText('Vị trí: #$tableName', size: fs(isSmall ? 20 : 24), weight: FontWeight.w900);
+        drawTextC('Vị trí: #$tableName', size: fs(isSmall ? 20 : 24), weight: FontWeight.w900);
       }
       if (custName.isNotEmpty) {
-        drawText('Khách: $custName', size: fs(isSmall ? 18 : 21), weight: FontWeight.w700);
+        drawTextC('Khách: $custName', size: fs(isSmall ? 18 : 21), weight: FontWeight.w700);
       }
     }
     if (tpl.showNoteAndMods && orderNote.isNotEmpty) {
-      drawText('Ghi chú: $orderNote', size: fs(isSmall ? 17 : 20), weight: FontWeight.w600);
+      drawTextC('Ghi chú: $orderNote', size: fs(isSmall ? 17 : 20), weight: FontWeight.w600);
     }
     if (tpl.showOrderMeta || tpl.showCustomer || (tpl.showNoteAndMods && orderNote.isNotEmpty)) {
-      drawDashed();
+      drawDashedC();
     }
 
     final items = (o['items'] as List? ?? []);
@@ -471,28 +534,28 @@ class HuhiPrinterService {
       final name = it['name']?.toString() ?? '';
       final qty = (it['qty'] as num?)?.toInt() ?? 1;
       final price = (it['unitPrice'] as num?)?.toInt() ?? 0;
-      drawRow('${qty}x $name', _fmtVnd(price * qty), size: fs(isSmall ? 19 : 23), weight: FontWeight.w700, bottomGap: 2);
+      drawRowC('${qty}x $name', _fmtVnd(price * qty), size: fs(isSmall ? 19 : 23), weight: FontWeight.w700, bottomGap: gapBase);
       if (tpl.showNoteAndMods) {
         final mods = (it['modifiers'] as List? ?? []);
         if (mods.isNotEmpty) {
           final modTxt = mods.map((m) => (m['qty'] ?? 1) > 1 ? '${m['qty']}x ${m['name']}' : '${m['name']}').join(', ');
-          drawText('  + $modTxt', size: fs(isSmall ? 16 : 19), weight: FontWeight.w500, bottomGap: 2);
+          drawTextC('  + $modTxt', size: fs(isSmall ? 16 : 19), weight: FontWeight.w500, bottomGap: gapBase);
         }
         final iNote = (it['note'] ?? '').toString();
         if (iNote.isNotEmpty) {
-          drawText('  * $iNote', size: fs(isSmall ? 16 : 19), weight: FontWeight.w600, bottomGap: 2);
+          drawTextC('  * $iNote', size: fs(isSmall ? 16 : 19), weight: FontWeight.w600, bottomGap: gapBase);
         }
       }
-      y += 4;
+      y += gapBase;
     }
 
-    drawDashed();
+    drawDashedC();
     final ship = (o['shippingFee'] as num?)?.toInt() ?? 0;
     final disc = (o['discount'] as num?)?.toInt() ?? 0;
     final total = (o['totalAmount'] as num?)?.toInt() ?? 0;
-    if (ship > 0) drawRow('Phí ship', _fmtVnd(ship), size: fs(isSmall ? 18 : 21), weight: FontWeight.w600);
-    if (disc > 0) drawRow('Giảm giá', '-${_fmtVnd(disc)}', size: fs(isSmall ? 18 : 21), weight: FontWeight.w600);
-    drawRow('TỔNG CỘNG', _fmtVnd(total), size: fs(isSmall ? 24 : 30), weight: FontWeight.w900, bottomGap: 6);
+    if (ship > 0) drawRowC('Phí ship', _fmtVnd(ship), size: fs(isSmall ? 18 : 21), weight: FontWeight.w600);
+    if (disc > 0) drawRowC('Giảm giá', '-${_fmtVnd(disc)}', size: fs(isSmall ? 18 : 21), weight: FontWeight.w600);
+    drawRowC('TỔNG CỘNG', _fmtVnd(total), size: fs(isSmall ? 24 : 30), weight: FontWeight.w900, bottomGap: gapBase + 1);
 
     if (tpl.showPaymentStatus) {
       final paidText = isGrab
@@ -500,12 +563,12 @@ class HuhiPrinterService {
           : (o['paymentStatus'] == 'paid'
               ? 'Trạng thái: Đã thanh toán'
               : (o['paymentMethod'] == 'vietqr' ? 'Chuyển khoản · Chờ thanh toán' : 'Tiền mặt · Chờ thanh toán'));
-      drawText(paidText, size: fs(isSmall ? 17 : 20), weight: FontWeight.w600, align: TextAlign.center, bottomGap: 10);
+      drawTextC(paidText, size: fs(isSmall ? 17 : 20), weight: FontWeight.w600, align: TextAlign.center, bottomGap: gapBase + 2);
     }
     if (tpl.footerText.trim().isNotEmpty) {
-      drawText(tpl.footerText.trim(), size: fs(isSmall ? 17 : 20), weight: FontWeight.w700, align: TextAlign.center, bottomGap: 28);
+      drawTextC(tpl.footerText.trim(), size: fs(isSmall ? 17 : 20), weight: FontWeight.w700, align: TextAlign.center, bottomGap: tpl.lineSpacing == 'tight' ? 10 : 20);
     } else {
-      y += 20;
+      y += (tpl.lineSpacing == 'tight' ? 6 : 14);
     }
 
     final heightPx = y.ceil().clamp(64, 3800);

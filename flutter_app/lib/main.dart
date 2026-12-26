@@ -3077,7 +3077,12 @@ class _HomePageState extends State<HomePage> {
                             border: Border.all(color: Colors.black12),
                           ),
                           child: DefaultTextStyle(
-                            style: const TextStyle(color: Colors.black87, fontSize: 12, fontFamily: 'monospace'),
+                            style: TextStyle(
+                              color: Colors.black87,
+                              fontSize: 12,
+                              fontFamily: 'monospace',
+                              height: switch (tpl.lineSpacing) { 'tight' => 1.05, 'loose' => 1.4, _ => 1.2 },
+                            ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
@@ -3087,7 +3092,8 @@ class _HomePageState extends State<HomePage> {
                                   Text(addrCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
                                 if (titleCtrl.text.trim().isNotEmpty)
                                   Text(titleCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                                const Text('------------------------------', textAlign: TextAlign.center),
+                                if (shopCtrl.text.trim().isNotEmpty || addrCtrl.text.trim().isNotEmpty || titleCtrl.text.trim().isNotEmpty)
+                                  const Text('------------------------------', textAlign: TextAlign.center),
                                 if (tpl.showOrderMeta)
                                   Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -3176,6 +3182,18 @@ class _HomePageState extends State<HomePage> {
                           ],
                           selected: {tpl.codeScale},
                           onSelectionChanged: (v) => setS(() => tpl.codeScale = v.first),
+                        ),
+                        const SizedBox(height: 10),
+                        const Text('Khoảng cách dòng (tiết kiệm giấy)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                        const SizedBox(height: 6),
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(value: 'tight', label: Text('Sát')),
+                            ButtonSegment(value: 'normal', label: Text('Vừa')),
+                            ButtonSegment(value: 'loose', label: Text('Thoáng')),
+                          ],
+                          selected: {tpl.lineSpacing},
+                          onSelectionChanged: (v) => setS(() => tpl.lineSpacing = v.first),
                         ),
                         const SizedBox(height: 8),
                         SwitchListTile(
