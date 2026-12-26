@@ -2999,6 +2999,7 @@ class _HomePageState extends State<HomePage> {
     final shopCtrl = TextEditingController(text: curTpl().shopName);
     final titleCtrl = TextEditingController(text: curTpl().headerTitle);
     final addrCtrl = TextEditingController(text: curTpl().shopAddress);
+    final extraNoteCtrl = TextEditingController(text: curTpl().extraNote);
     final footerCtrl = TextEditingController(text: curTpl().footerText);
 
     void syncCtrlsFromTpl() {
@@ -3006,6 +3007,7 @@ class _HomePageState extends State<HomePage> {
       shopCtrl.text = t.shopName;
       titleCtrl.text = t.headerTitle;
       addrCtrl.text = t.shopAddress;
+      extraNoteCtrl.text = t.extraNote;
       footerCtrl.text = t.footerText;
     }
 
@@ -3014,6 +3016,7 @@ class _HomePageState extends State<HomePage> {
       t.shopName = shopCtrl.text.trim();
       t.headerTitle = titleCtrl.text.trim();
       t.shopAddress = addrCtrl.text.trim();
+      t.extraNote = extraNoteCtrl.text.trim();
       t.footerText = footerCtrl.text.trim();
     }
 
@@ -3118,7 +3121,13 @@ class _HomePageState extends State<HomePage> {
                                     padding: EdgeInsets.only(left: 24),
                                     child: Text('• Hủ hì chiên (S)'),
                                   ),
+                                if (extraNoteCtrl.text.trim().isNotEmpty)
+                                  Text(extraNoteCtrl.text.trim(), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600)),
                                 const Text('------------------------------', textAlign: TextAlign.center),
+                                if (editChannel == 'grab' && tpl.showCutlery) ...[
+                                  const Text('✗ Không cần dụng cụ ăn uống', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5)),
+                                  const Text('------------------------------', textAlign: TextAlign.center),
+                                ],
                                 if (tpl.showPrices) ...[
                                   const Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -3180,8 +3189,15 @@ class _HomePageState extends State<HomePage> {
                         ),
                         const SizedBox(height: 10),
                         TextField(
+                          controller: extraNoteCtrl,
+                          decoration: const InputDecoration(labelText: 'Lưu ý dưới món (để trống nếu không in)'),
+                          maxLines: 2,
+                          onChanged: (_) => setS(() {}),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
                           controller: footerCtrl,
-                          decoration: const InputDecoration(labelText: 'Lời cảm ơn (Footer)'),
+                          decoration: const InputDecoration(labelText: 'Lời cảm ơn / Ghi chú cuối (Footer)'),
                           onChanged: (_) => setS(() {}),
                         ),
                         const SizedBox(height: 12),
@@ -3246,6 +3262,13 @@ class _HomePageState extends State<HomePage> {
                           value: tpl.showPrices,
                           onChanged: (v) => setS(() => tpl.showPrices = v),
                         ),
+                        if (editChannel == 'grab')
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('Hiện dòng dụng cụ ăn uống'),
+                            value: tpl.showCutlery,
+                            onChanged: (v) => setS(() => tpl.showCutlery = v),
+                          ),
                         if (editChannel != 'grab')
                           SwitchListTile(
                             contentPadding: EdgeInsets.zero,

@@ -70,6 +70,8 @@ class ReceiptTemplate {
   bool showPaymentStatus;
   bool showPrices;
   bool showQr;
+  bool showCutlery;
+  String extraNote;
   String fontScale; // 'sm' | 'md' | 'lg'
   String codeScale; // 'sm' | 'md' | 'lg' | 'xl'
   String lineSpacing; // 'tight' | 'normal' | 'loose'
@@ -85,6 +87,8 @@ class ReceiptTemplate {
     this.showPaymentStatus = true,
     this.showPrices = true,
     this.showQr = true,
+    this.showCutlery = true,
+    this.extraNote = '',
     this.fontScale = 'md',
     this.codeScale = 'md',
     this.lineSpacing = 'tight',
@@ -101,6 +105,8 @@ class ReceiptTemplate {
         'showPaymentStatus': showPaymentStatus,
         'showPrices': showPrices,
         'showQr': showQr,
+        'showCutlery': showCutlery,
+        'extraNote': extraNote,
         'fontScale': fontScale,
         'codeScale': codeScale,
         'lineSpacing': lineSpacing,
@@ -117,6 +123,8 @@ class ReceiptTemplate {
         showPaymentStatus: j['showPaymentStatus'] != false,
         showPrices: j['showPrices'] != null ? j['showPrices'] == true : defaultPrices,
         showQr: j['showQr'] != null ? j['showQr'] == true : defaultPrices,
+        showCutlery: j['showCutlery'] != false,
+        extraNote: j['extraNote']?.toString() ?? (defaultPrices ? '' : '* Đối với những món đã hết, vui lòng xem ghi chú của khách hàng trên ứng dụng'),
         fontScale: j['fontScale']?.toString() ?? 'md',
         codeScale: j['codeScale']?.toString() ?? 'md',
         lineSpacing: j['lineSpacing']?.toString() ?? 'tight',
@@ -140,6 +148,8 @@ class HuhiPrinterService {
     showPrices: true,
     showPaymentStatus: true,
     showQr: false,
+    showCutlery: true,
+    extraNote: '* Đối với những món đã hết, vui lòng xem ghi chú của khách hàng trên ứng dụng',
     codeScale: 'xl',
   );
 
@@ -567,12 +577,24 @@ class HuhiPrinterService {
     if (tpl.showNoteAndMods && orderNote.isNotEmpty) {
       drawTextC('* $orderNote', size: fs(isSmall ? 17 : 20), weight: FontWeight.w700, bottomGap: gapBase);
     }
-
+    if (tpl.extraNote.trim().isNotEmpty) {
+      drawTextC(tpl.extraNote.trim(), size: fs(isSmall ? 15 : 18), weight: FontWeight.w600, bottomGap: gapBase);
+    }
     drawDashedC();
+    if (isGrab && tpl.showCutlery) {
+      final needCutlery = o['cutlery'] == true;
+      drawTextC(
+        needCutlery ? '✓ Cần dụng cụ ăn uống' : '✗ Không cần dụng cụ ăn uống',
+        size: fs(isSmall ? 17 : 20),
+        weight: FontWeight.w800,
+        bottomGap: gapBase,
+      );
+      drawDashedC();
+    }
+    final total = (o['totalAmount'] as num?)?.toInt() ?? 0;
     if (tpl.showPrices) {
       final ship = (o['shippingFee'] as num?)?.toInt() ?? 0;
       final disc = (o['discount'] as num?)?.toInt() ?? 0;
-      final total = (o['totalAmount'] as num?)?.toInt() ?? 0;
       if (ship > 0) drawRowC('Phí ship', _fmtVnd(ship), size: fs(isSmall ? 18 : 21), weight: FontWeight.w600);
       if (disc > 0) drawRowC('Giảm giá', '-${_fmtVnd(disc)}', size: fs(isSmall ? 18 : 21), weight: FontWeight.w600);
       drawRowC('TỔNG CỘNG', _fmtVnd(total), size: fs(isSmall ? 24 : 30), weight: FontWeight.w900, bottomGap: gapBase + 1);
