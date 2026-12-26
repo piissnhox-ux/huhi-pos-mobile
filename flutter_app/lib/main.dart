@@ -3093,18 +3093,10 @@ class _HomePageState extends State<HomePage> {
                                   Text(titleCtrl.text.trim(), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
                                 if (editChannel == 'grab')
                                   Padding(
-                                    padding: const EdgeInsets.only(top: 2, bottom: 2),
+                                    padding: const EdgeInsets.only(top: 2, bottom: 3),
                                     child: Align(
                                       alignment: Alignment.centerLeft,
-                                      child: ColorFiltered(
-                                        colorFilter: const ColorFilter.matrix([
-                                          0.598, 1.174, 0.228, 0, -255,
-                                          0.598, 1.174, 0.228, 0, -255,
-                                          0.598, 1.174, 0.228, 0, -255,
-                                          0, 0, 0, 1, 0,
-                                        ]),
-                                        child: Image.asset('assets/grabfood-logo.jpg', height: 34, fit: BoxFit.contain),
-                                      ),
+                                      child: Image.asset('assets/grabfood-logo.png', height: 28, fit: BoxFit.contain),
                                     ),
                                   )
                                 else if (shopCtrl.text.trim().isNotEmpty)

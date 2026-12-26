@@ -528,23 +528,17 @@ class HuhiPrinterService {
       drawTextC(tpl.headerTitle.trim(), size: fs(isSmall ? 18 : 22), weight: FontWeight.w800, bottomGap: gapBase + 1);
     }
     if (isGrab) {
-      final logoImg = await _loadAssetImage('assets/grabfood-logo.jpg');
+      final logoImg = await _loadAssetImage('assets/grabfood-logo.png');
       if (logoImg != null) {
-        final targetW = isSmall ? 260.0 : 340.0;
+        final targetW = isSmall ? 240.0 : 320.0;
         final targetH = targetW * (logoImg.height / logoImg.width);
         canvas.drawImageRect(
           logoImg,
           Rect.fromLTWH(0, 0, logoImg.width.toDouble(), logoImg.height.toDouble()),
           Rect.fromLTWH(pad, y, targetW, targetH),
-          Paint()
-            ..colorFilter = const ColorFilter.matrix([
-              0.598, 1.174, 0.228, 0, -255,
-              0.598, 1.174, 0.228, 0, -255,
-              0.598, 1.174, 0.228, 0, -255,
-              0, 0, 0, 1, 0,
-            ]),
+          Paint(),
         );
-        y += targetH + 2;
+        y += targetH + 4;
       } else {
         drawTextC('GrabFood', size: fs(isSmall ? 22 : 26), weight: FontWeight.w600, bottomGap: 0);
       }
