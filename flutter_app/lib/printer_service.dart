@@ -710,7 +710,7 @@ class HuhiPrinterService {
               text: 'HO KINH DOANH HUHI',
               style: TextStyle(color: Colors.black, fontSize: fs(isSmall ? 13 : 16), fontWeight: FontWeight.w800),
             ),
-            textDirection: TextDirection.ltr,
+            textDirection: ui.TextDirection.ltr,
           )..layout(maxWidth: widthPx - qrX - 8);
           tp1.paint(canvas, Offset(qrX, y));
           y += tp1.height + 1;
@@ -719,7 +719,7 @@ class HuhiPrinterService {
               text: 'MB Bank · 9917653391 · ${fmtVnd(total)}',
               style: TextStyle(color: Colors.black, fontSize: fs(isSmall ? 12 : 15), fontWeight: FontWeight.w600),
             ),
-            textDirection: TextDirection.ltr,
+            textDirection: ui.TextDirection.ltr,
           )..layout(maxWidth: widthPx - qrX - 8);
           tp2.paint(canvas, Offset(qrX, y));
           y += tp2.height + 4;
