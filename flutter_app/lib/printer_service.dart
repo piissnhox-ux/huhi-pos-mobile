@@ -432,15 +432,7 @@ class HuhiPrinterService {
       final widthPx = bill.paperSize == 'k58' ? 384 : 576;
       final raster = await _renderReceiptBitmap(order, widthPx);
       final bytes = _encodeEscPosRaster(raster.$1, raster.$2, raster.$3);
-      final err = await sendRawBytes(bill, bytes);
-      if (err != null && bill.connType == 'bt') {
-        final txtBytes = _encodeEscPosTextFallback(order);
-        final fbErr = await sendRawBytes(bill, txtBytes);
-        if (fbErr == null) {
-          return 'Đã in bằng chế độ chữ dự phòng (ảnh lỗi: $err)';
-        }
-      }
-      return err;
+      return await sendRawBytes(bill, bytes);
     } catch (e) {
       return 'Lỗi tạo/in bill: $e';
     }
