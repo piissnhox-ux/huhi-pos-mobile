@@ -3096,7 +3096,7 @@ class _HomePageState extends State<HomePage> {
                                     padding: const EdgeInsets.only(top: 2, bottom: 3),
                                     child: Align(
                                       alignment: Alignment.centerLeft,
-                                      child: Image.asset('assets/grabfood-logo.png', height: 28, fit: BoxFit.contain),
+                                      child: Image.asset('assets/grabfood-logo.png', height: 19, fit: BoxFit.contain),
                                     ),
                                   )
                                 else if (shopCtrl.text.trim().isNotEmpty)

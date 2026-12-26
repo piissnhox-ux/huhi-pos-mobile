@@ -530,7 +530,7 @@ class HuhiPrinterService {
     if (isGrab) {
       final logoImg = await _loadAssetImage('assets/grabfood-logo.png');
       if (logoImg != null) {
-        final targetW = isSmall ? 240.0 : 320.0;
+        final targetW = isSmall ? 165.0 : 210.0;
         final targetH = targetW * (logoImg.height / logoImg.width);
         canvas.drawImageRect(
           logoImg,
