@@ -1,0 +1,530 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:print_bluetooth_thermal/print_bluetooth_thermal.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class PrinterProfile {
+  bool enabled;
+  String connType; // 'lan' | 'bt'
+  String lanIp;
+  int lanPort;
+  String btMac;
+  String btName;
+  String paperSize; // Bill: 'k80' | 'k58' ; Label: '50x30' | '40x30' | '50x40'
+  bool autoPrint;
+
+  PrinterProfile({
+    required this.enabled,
+    required this.connType,
+    required this.lanIp,
+    required this.lanPort,
+    required this.btMac,
+    required this.btName,
+    required this.paperSize,
+    required this.autoPrint,
+  });
+
+  bool get isConfigured =>
+      enabled && ((connType == 'lan' && lanIp.trim().isNotEmpty) || (connType == 'bt' && btMac.trim().isNotEmpty));
+
+  Map<String, dynamic> toJson() => {
+        'enabled': enabled,
+        'connType': connType,
+        'lanIp': lanIp,
+        'lanPort': lanPort,
+        'btMac': btMac,
+        'btName': btName,
+        'paperSize': paperSize,
+        'autoPrint': autoPrint,
+      };
+
+  factory PrinterProfile.fromJson(Map<String, dynamic> j, {required bool isLabel}) => PrinterProfile(
+        enabled: j['enabled'] == true,
+        connType: (j['connType']?.toString() == 'bt') ? 'bt' : 'lan',
+        lanIp: j['lanIp']?.toString() ?? '',
+        lanPort: (j['lanPort'] as num?)?.toInt() ?? 9100,
+        btMac: j['btMac']?.toString() ?? '',
+        btName: j['btName']?.toString() ?? '',
+        paperSize: j['paperSize']?.toString() ?? (isLabel ? '50x30' : 'k80'),
+        autoPrint: j['autoPrint'] == true,
+      );
+}
+
+class HuhiPrinterService {
+  HuhiPrinterService._();
+  static final HuhiPrinterService instance = HuhiPrinterService._();
+
+  static const _kBillKey = 'huhi_printer_bill_v1';
+  static const _kLabelKey = 'huhi_printer_label_v1';
+
+  PrinterProfile bill = PrinterProfile(
+    enabled: false,
+    connType: 'lan',
+    lanIp: '',
+    lanPort: 9100,
+    btMac: '',
+    btName: '',
+    paperSize: 'k80',
+    autoPrint: false,
+  );
+
+  PrinterProfile label = PrinterProfile(
+    enabled: false,
+    connType: 'lan',
+    lanIp: '',
+    lanPort: 9100,
+    btMac: '',
+    btName: '',
+    paperSize: '50x30',
+    autoPrint: false,
+  );
+
+  String? _connectedBtMac;
+
+  Future<void> load() async {
+    final sp = await SharedPreferences.getInstance();
+    final bRaw = sp.getString(_kBillKey);
+    if (bRaw != null && bRaw.isNotEmpty) {
+      try {
+        bill = PrinterProfile.fromJson(Map<String, dynamic>.from(jsonDecode(bRaw) as Map), isLabel: false);
+      } catch (_) {}
+    }
+    final lRaw = sp.getString(_kLabelKey);
+    if (lRaw != null && lRaw.isNotEmpty) {
+      try {
+        label = PrinterProfile.fromJson(Map<String, dynamic>.from(jsonDecode(lRaw) as Map), isLabel: true);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> save() async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString(_kBillKey, jsonEncode(bill.toJson()));
+    await sp.setString(_kLabelKey, jsonEncode(label.toJson()));
+  }
+
+  Future<List<String>> scanLanPrinters({int port = 9100}) async {
+    final found = <String>[];
+    final subnets = <String>{};
+    try {
+      final ifaces = await NetworkInterface.list(type: InternetAddressType.IPv4, includeLoopback: false);
+      for (final iface in ifaces) {
+        for (final addr in iface.addresses) {
+          final parts = addr.address.split('.');
+          if (parts.length == 4 && !addr.address.startsWith('127.')) {
+            subnets.add('${parts[0]}.${parts[1]}.${parts[2]}');
+          }
+        }
+      }
+    } catch (_) {}
+    if (subnets.isEmpty) subnets.add('192.168.1');
+
+    for (final sub in subnets.take(2)) {
+      final ips = List<String>.generate(254, (i) => '$sub.${i + 1}');
+      for (var i = 0; i < ips.length; i += 32) {
+        final batch = ips.sublist(i, (i + 32 > ips.length) ? ips.length : i + 32);
+        await Future.wait(batch.map((ip) async {
+          try {
+            final sock = await Socket.connect(ip, port, timeout: const Duration(milliseconds: 350));
+            sock.destroy();
+            found.add(ip);
+          } catch (_) {}
+        }));
+      }
+    }
+    return found;
+  }
+
+  Future<(List<BluetoothInfo>, String?)> listBluetoothPrinters() async {
+    try {
+      final granted = await PrintBluetoothThermal.isPermissionBluetoothGranted;
+      if (!granted) {
+        return (<BluetoothInfo>[], 'Chưa cấp quyền Bluetooth cho ứng dụng.');
+      }
+      final enabled = await PrintBluetoothThermal.bluetoothEnabled;
+      if (!enabled) {
+        return (<BluetoothInfo>[], 'Vui lòng bật Bluetooth trên điện thoại/iPad.');
+      }
+      final list = await PrintBluetoothThermal.pairedBluetooths;
+      return (list, null);
+    } catch (e) {
+      return (<BluetoothInfo>[], 'Lỗi đọc danh sách Bluetooth: $e');
+    }
+  }
+
+  Future<String?> sendRawBytes(PrinterProfile p, List<int> bytes) async {
+    if (!p.enabled) return 'Máy in đang tắt.';
+    if (p.connType == 'lan') {
+      final ip = p.lanIp.trim();
+      if (ip.isEmpty) return 'Chưa nhập địa chỉ IP máy in.';
+      try {
+        final sock = await Socket.connect(ip, p.lanPort, timeout: const Duration(seconds: 4));
+        sock.add(bytes);
+        await sock.flush();
+        await sock.close();
+        return null;
+      } catch (e) {
+        return 'Không kết nối được máy in LAN $ip:${p.lanPort} ($e)';
+      }
+    } else {
+      final mac = p.btMac.trim();
+      if (mac.isEmpty) return 'Chưa chọn máy in Bluetooth.';
+      try {
+        final isConn = await PrintBluetoothThermal.connectionStatus;
+        if (!isConn || _connectedBtMac != mac) {
+          if (isConn && _connectedBtMac != null && _connectedBtMac != mac) {
+            await PrintBluetoothThermal.disconnect;
+            await Future.delayed(const Duration(milliseconds: 250));
+          }
+          final ok = await PrintBluetoothThermal.connect(macPrinterAddress: mac);
+          if (!ok) return 'Không kết nối được máy in Bluetooth ${p.btName.isNotEmpty ? p.btName : mac}.';
+          _connectedBtMac = mac;
+        }
+        final okWrite = await PrintBluetoothThermal.writeBytes(bytes);
+        if (!okWrite) return 'Gửi dữ liệu in Bluetooth thất bại.';
+        return null;
+      } catch (e) {
+        return 'Lỗi in Bluetooth: $e';
+      }
+    }
+  }
+
+  String _fmtVnd(num v) => '${NumberFormat('#,###', 'vi_VN').format(v).replaceAll(',', '.')} đ';
+
+  Future<String?> printReceipt(Map<String, dynamic> order, {bool force = false}) async {
+    if (!bill.enabled && !force) return 'Máy in Bill đang tắt.';
+    if (!bill.isConfigured) return 'Chưa cấu hình máy in Bill (IP LAN hoặc Bluetooth).';
+    final widthPx = bill.paperSize == 'k58' ? 384 : 576;
+    final raster = await _renderReceiptBitmap(order, widthPx);
+    final bytes = _encodeEscPosRaster(raster.$1, raster.$2, raster.$3);
+    return sendRawBytes(bill, bytes);
+  }
+
+  Future<String?> printCupLabels(Map<String, dynamic> order, {bool force = false}) async {
+    if (!label.enabled && !force) return 'Máy in Tem đang tắt.';
+    if (!label.isConfigured) return 'Chưa cấu hình máy in Tem (IP LAN hoặc Bluetooth).';
+    final (wMm, hMm, wPx, hPx) = switch (label.paperSize) {
+      '40x30' => (40, 30, 320, 240),
+      '50x40' => (50, 40, 400, 320),
+      _ => (50, 30, 400, 240),
+    };
+    final items = (order['items'] as List? ?? []);
+    if (items.isEmpty) return 'Đơn không có món để in tem.';
+
+    final allBytes = BytesBuilder();
+    for (final raw in items) {
+      final it = Map<String, dynamic>.from(raw as Map);
+      final qty = ((it['qty'] as num?)?.toInt() ?? 1).clamp(1, 50);
+      for (var cupIdx = 1; cupIdx <= qty; cupIdx++) {
+        final rgba = await _renderLabelBitmap(order, it, cupIdx, qty, wPx, hPx);
+        allBytes.add(_encodeTsplBitmap(wMm, hMm, wPx, hPx, rgba));
+      }
+    }
+    return sendRawBytes(label, allBytes.toBytes());
+  }
+
+  Future<String?> testPrintBill() async {
+    return printReceipt({
+      'orderCode': 'TEST01',
+      'tableName': 'Bàn 1',
+      'customerName': 'Khách in thử',
+      'note': 'Kiểm tra máy in Bill HUHI',
+      'paymentMethod': 'cash',
+      'paymentStatus': 'paid',
+      'totalAmount': 55000,
+      'items': [
+        {
+          'name': 'Đậu Hủ Trứng Bắc Thảo - 3 Cục',
+          'qty': 1,
+          'unitPrice': 25000,
+          'modifiers': [
+            {'name': 'HỦ HÌ CHIÊN (S)', 'qty': 1}
+          ],
+          'note': '',
+        },
+        {
+          'name': 'Trà Tắc',
+          'qty': 2,
+          'unitPrice': 15000,
+          'modifiers': [],
+          'note': 'Ít đá, ít ngọt',
+        },
+      ],
+    }, force: true);
+  }
+
+  Future<String?> testPrintLabel() async {
+    return printCupLabels({
+      'orderCode': 'TEST01',
+      'tableName': 'Bàn 1',
+      'customerName': 'Anh Duy',
+      'items': [
+        {
+          'name': 'Trà Sữa Trân Châu Đường Đen',
+          'qty': 1,
+          'unitPrice': 30000,
+          'modifiers': [
+            {'name': 'Thêm trân châu trắng', 'qty': 1},
+            {'name': '70% đường', 'qty': 1},
+          ],
+          'note': 'Ít đá',
+        },
+      ],
+    }, force: true);
+  }
+
+  Future<(Uint8List, int, int)> _renderReceiptBitmap(Map<String, dynamic> o, int widthPx) async {
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec);
+    final pad = 14.0;
+    final maxW = widthPx - pad * 2;
+    final isSmall = widthPx <= 400;
+    double y = 12;
+
+    double drawText(
+      String text, {
+      double size = 22,
+      FontWeight weight = FontWeight.w500,
+      TextAlign align = TextAlign.left,
+      double? maxWidth,
+      double bottomGap = 4,
+    }) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(color: const Color(0xFF000000), fontSize: size, fontWeight: weight, height: 1.2),
+        ),
+        textDirection: ui.TextDirection.ltr,
+        textAlign: align,
+      )..layout(maxWidth: maxWidth ?? maxW);
+      double dx = pad;
+      if (align == TextAlign.center) dx = pad + (maxW - tp.width) / 2;
+      if (align == TextAlign.right) dx = widthPx - pad - tp.width;
+      tp.paint(canvas, Offset(dx, y));
+      y += tp.height + bottomGap;
+      return tp.height;
+    }
+
+    void drawRow(String left, String right, {double size = 21, FontWeight weight = FontWeight.w600, double bottomGap = 3}) {
+      final rp = TextPainter(
+        text: TextSpan(text: right, style: TextStyle(color: const Color(0xFF000000), fontSize: size, fontWeight: weight)),
+        textDirection: ui.TextDirection.ltr,
+      )..layout();
+      final lw = (maxW - rp.width - 10).clamp(60.0, maxW);
+      final lp = TextPainter(
+        text: TextSpan(text: left, style: TextStyle(color: const Color(0xFF000000), fontSize: size, fontWeight: weight, height: 1.2)),
+        textDirection: ui.TextDirection.ltr,
+      )..layout(maxWidth: lw);
+      lp.paint(canvas, Offset(pad, y));
+      rp.paint(canvas, Offset(widthPx - pad - rp.width, y));
+      y += (lp.height > rp.height ? lp.height : rp.height) + bottomGap;
+    }
+
+    void drawDashed() {
+      y += 4;
+      final p = Paint()..color = const Color(0xFF000000)..strokeWidth = 2;
+      for (double x = pad; x < widthPx - pad; x += 12) {
+        canvas.drawLine(Offset(x, y), Offset((x + 7).clamp(pad, widthPx - pad), y), p);
+      }
+      y += 10;
+    }
+
+    // White background first (we'll draw on large rect after measuring or paint white behind)
+    // Paint a big white background first (up to 4000px, cropped at endHeight)
+    canvas.drawRect(Rect.fromLTWH(0, 0, widthPx.toDouble(), 4000), Paint()..color = const Color(0xFFFFFFFF));
+
+    drawText('HUHI · ĐẬU HỦ & ĐỒ UỐNG', size: isSmall ? 24 : 30, weight: FontWeight.w900, align: TextAlign.center, bottomGap: 2);
+    drawText('HÓA ĐƠN THANH TOÁN', size: isSmall ? 18 : 22, weight: FontWeight.w700, align: TextAlign.center, bottomGap: 6);
+    drawDashed();
+
+    final nowStr = DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now());
+    final code = o['orderCode']?.toString() ?? '';
+    final tableName = (o['tableName'] ?? '').toString();
+    final custName = (o['customerName'] ?? '').toString();
+    final orderNote = (o['note'] ?? '').toString();
+
+    drawRow('Mã đơn: #$code', nowStr, size: isSmall ? 17 : 20, weight: FontWeight.w600);
+    if (tableName.isNotEmpty) {
+      drawText('Vị trí: #$tableName', size: isSmall ? 20 : 24, weight: FontWeight.w900);
+    }
+    if (custName.isNotEmpty) {
+      drawText('Khách: $custName', size: isSmall ? 18 : 21, weight: FontWeight.w700);
+    }
+    if (orderNote.isNotEmpty) {
+      drawText('Ghi chú: $orderNote', size: isSmall ? 17 : 20, weight: FontWeight.w600);
+    }
+    drawDashed();
+
+    final items = (o['items'] as List? ?? []);
+    for (final raw in items) {
+      final it = Map<String, dynamic>.from(raw as Map);
+      final name = it['name']?.toString() ?? '';
+      final qty = (it['qty'] as num?)?.toInt() ?? 1;
+      final price = (it['unitPrice'] as num?)?.toInt() ?? 0;
+      drawRow('${qty}x $name', _fmtVnd(price * qty), size: isSmall ? 19 : 23, weight: FontWeight.w700, bottomGap: 2);
+      final mods = (it['modifiers'] as List? ?? []);
+      if (mods.isNotEmpty) {
+        final modTxt = mods.map((m) => (m['qty'] ?? 1) > 1 ? '${m['qty']}x ${m['name']}' : '${m['name']}').join(', ');
+        drawText('  + $modTxt', size: isSmall ? 16 : 19, weight: FontWeight.w500, bottomGap: 2);
+      }
+      final iNote = (it['note'] ?? '').toString();
+      if (iNote.isNotEmpty) {
+        drawText('  * $iNote', size: isSmall ? 16 : 19, weight: FontWeight.w600, bottomGap: 2);
+      }
+      y += 4;
+    }
+
+    drawDashed();
+    final ship = (o['shippingFee'] as num?)?.toInt() ?? 0;
+    final disc = (o['discount'] as num?)?.toInt() ?? 0;
+    final total = (o['totalAmount'] as num?)?.toInt() ?? 0;
+    if (ship > 0) drawRow('Phí ship', _fmtVnd(ship), size: isSmall ? 18 : 21, weight: FontWeight.w600);
+    if (disc > 0) drawRow('Giảm giá', '-${_fmtVnd(disc)}', size: isSmall ? 18 : 21, weight: FontWeight.w600);
+    drawRow('TỔNG CỘNG', _fmtVnd(total), size: isSmall ? 24 : 30, weight: FontWeight.w900, bottomGap: 6);
+
+    final paidText = o['paymentStatus'] == 'paid'
+        ? 'Trạng thái: Đã thanh toán'
+        : (o['paymentMethod'] == 'vietqr' ? 'Chuyển khoản · Chờ thanh toán' : 'Tiền mặt · Chờ thanh toán');
+    drawText(paidText, size: isSmall ? 17 : 20, weight: FontWeight.w600, align: TextAlign.center, bottomGap: 10);
+    drawText('Cảm ơn quý khách! Hẹn gặp lại!', size: isSmall ? 17 : 20, weight: FontWeight.w700, align: TextAlign.center, bottomGap: 28);
+
+    final heightPx = y.ceil().clamp(64, 3800);
+    final pic = rec.endRecording();
+    final img = await pic.toImage(widthPx, heightPx);
+    final bd = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+    return (bd!.buffer.asUint8List(), widthPx, heightPx);
+  }
+
+  Future<Uint8List> _renderLabelBitmap(
+    Map<String, dynamic> o,
+    Map<String, dynamic> item,
+    int cupIdx,
+    int totalQty,
+    int widthPx,
+    int heightPx,
+  ) async {
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec);
+    canvas.drawRect(Rect.fromLTWH(0, 0, widthPx.toDouble(), heightPx.toDouble()), Paint()..color = const Color(0xFFFFFFFF));
+
+    final pad = 12.0;
+    final maxW = widthPx - pad * 2;
+    double y = 10;
+
+    final code = o['orderCode']?.toString() ?? '';
+    final timeStr = DateFormat('HH:mm').format(DateTime.now());
+    final tableName = (o['tableName'] ?? '').toString();
+    final custName = (o['customerName'] ?? '').toString();
+    final tagParts = <String>[
+      '#$code · $timeStr',
+      if (tableName.isNotEmpty) '#$tableName',
+      if (custName.isNotEmpty && custName != 'Khách lẻ') custName,
+    ];
+
+    final countBadge = '$cupIdx/$totalQty';
+    final rp = TextPainter(
+      text: TextSpan(text: countBadge, style: const TextStyle(color: Color(0xFF000000), fontSize: 22, fontWeight: FontWeight.w900)),
+      textDirection: ui.TextDirection.ltr,
+    )..layout();
+    final lp = TextPainter(
+      text: TextSpan(text: tagParts.join(' · '), style: const TextStyle(color: Color(0xFF000000), fontSize: 18, fontWeight: FontWeight.w700)),
+      textDirection: ui.TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '...',
+    )..layout(maxWidth: maxW - rp.width - 8);
+    lp.paint(canvas, Offset(pad, y));
+    rp.paint(canvas, Offset(widthPx - pad - rp.width, y - 2));
+    y += lp.height + 5;
+
+    canvas.drawLine(Offset(pad, y), Offset(widthPx - pad, y), Paint()..color = const Color(0xFF000000)..strokeWidth = 2);
+    y += 7;
+
+    final itemName = item['name']?.toString() ?? '';
+    final nameTp = TextPainter(
+      text: TextSpan(
+        text: itemName,
+        style: TextStyle(color: const Color(0xFF000000), fontSize: widthPx <= 340 ? 25 : 29, fontWeight: FontWeight.w900, height: 1.15),
+      ),
+      textDirection: ui.TextDirection.ltr,
+      maxLines: 2,
+      ellipsis: '...',
+    )..layout(maxWidth: maxW);
+    nameTp.paint(canvas, Offset(pad, y));
+    y += nameTp.height + 6;
+
+    final mods = (item['modifiers'] as List? ?? []).map((m) => (m['qty'] ?? 1) > 1 ? '${m['qty']}x ${m['name']}' : '${m['name']}').toList();
+    final iNote = (item['note'] ?? '').toString().trim();
+    if (iNote.isNotEmpty) mods.add('* $iNote');
+    if (mods.isNotEmpty) {
+      final remH = (heightPx - y - 8).clamp(20.0, 120.0);
+      final modTp = TextPainter(
+        text: TextSpan(
+          text: mods.join(' · '),
+          style: TextStyle(color: const Color(0xFF000000), fontSize: widthPx <= 340 ? 18 : 20, fontWeight: FontWeight.w600, height: 1.2),
+        ),
+        textDirection: ui.TextDirection.ltr,
+        maxLines: (remH / 22).floor().clamp(1, 4),
+        ellipsis: '...',
+      )..layout(maxWidth: maxW);
+      modTp.paint(canvas, Offset(pad, y));
+    }
+
+    final pic = rec.endRecording();
+    final img = await pic.toImage(widthPx, heightPx);
+    final bd = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+    return bd!.buffer.asUint8List();
+  }
+
+  /// ESC/POS GS v 0 monochrome raster: bit 1 = black dot, bit 0 = white.
+  List<int> _encodeEscPosRaster(Uint8List rgba, int w, int h) {
+    final wb = (w + 7) ~/ 8;
+    final out = BytesBuilder();
+    out.add([0x1B, 0x40]); // ESC @ init
+    out.add([0x1D, 0x76, 0x30, 0x00, wb & 0xFF, (wb >> 8) & 0xFF, h & 0xFF, (h >> 8) & 0xFF]);
+    for (var y = 0; y < h; y++) {
+      for (var xb = 0; xb < wb; xb++) {
+        var b = 0;
+        for (var bit = 0; bit < 8; bit++) {
+          final x = xb * 8 + bit;
+          if (x < w) {
+            final idx = (y * w + x) * 4;
+            final luma = (rgba[idx] * 299 + rgba[idx + 1] * 587 + rgba[idx + 2] * 114) ~/ 1000;
+            if (luma < 170) b |= (0x80 >> bit);
+          }
+        }
+        out.addByte(b);
+      }
+    }
+    out.add([0x1B, 0x64, 0x03]); // Feed 3 lines
+    out.add([0x1D, 0x56, 0x42, 0x00]); // Partial cut
+    return out.toBytes();
+  }
+
+  /// TSPL BITMAP: standard TSPL bit 1 = black dot, bit 0 = white.
+  List<int> _encodeTsplBitmap(int wMm, int hMm, int wPx, int hPx, Uint8List rgba) {
+    final wb = (wPx + 7) ~/ 8;
+    final out = BytesBuilder();
+    out.add(ascii.encode('SIZE $wMm mm,$hMm mm\r\nGAP 2 mm,0 mm\r\nDIRECTION 1\r\nCLS\r\nBITMAP 0,0,$wb,$hPx,0,'));
+    for (var y = 0; y < hPx; y++) {
+      for (var xb = 0; xb < wb; xb++) {
+        var b = 0;
+        for (var bit = 0; bit < 8; bit++) {
+          final x = xb * 8 + bit;
+          if (x < wPx) {
+            final idx = (y * wPx + x) * 4;
+            final luma = (rgba[idx] * 299 + rgba[idx + 1] * 587 + rgba[idx + 2] * 114) ~/ 1000;
+            if (luma < 170) b |= (0x80 >> bit);
+          }
+        }
+        out.addByte(b);
+      }
+    }
+    out.add(ascii.encode('\r\nPRINT 1,1\r\n'));
+    return out.toBytes();
+  }
+}

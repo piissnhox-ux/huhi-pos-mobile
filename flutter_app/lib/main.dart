@@ -22,6 +22,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'menu_data.dart';
+import 'printer_service.dart';
 
 const List<String> kStaffEmails = [
   'ducduy4398@gmail.com',
@@ -559,6 +560,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _loadNotifPrefs() async {
+    await HuhiPrinterService.instance.load();
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!mounted) return;
@@ -2490,6 +2492,16 @@ class _HomePageState extends State<HomePage> {
                     icon: const Icon(Icons.edit_outlined, size: 16),
                     label: const Text('Sửa'),
                   ),
+                OutlinedButton.icon(
+                  onPressed: () => _printOrderBill(o),
+                  icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                  label: const Text('In Bill'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _printOrderLabels(o),
+                  icon: const Icon(Icons.local_drink_outlined, size: 16),
+                  label: const Text('In Tem'),
+                ),
                 if (!isPaid && status != 'cancelled')
                   FilledButton(
                     style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD97706)),
@@ -2516,6 +2528,344 @@ class _HomePageState extends State<HomePage> {
           ],
         ),
       ),
+      ),
+    );
+  }
+
+  Future<void> _printOrderBill(Map<String, dynamic> o, {bool silentOk = false}) async {
+    final svc = HuhiPrinterService.instance;
+    if (!svc.bill.isConfigured) {
+      if (!silentOk && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Chưa bật/cấu hình máy in Bill.'),
+            action: SnackBarAction(label: 'Cài đặt', onPressed: _openPrinterSettingsSheet),
+          ),
+        );
+      }
+      return;
+    }
+    final err = await svc.printReceipt(o);
+    if (!mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err), backgroundColor: Colors.red));
+    } else if (!silentOk) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã gửi lệnh in Bill!')));
+    }
+  }
+
+  Future<void> _printOrderLabels(Map<String, dynamic> o, {bool silentOk = false}) async {
+    final svc = HuhiPrinterService.instance;
+    if (!svc.label.isConfigured) {
+      if (!silentOk && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Chưa bật/cấu hình máy in Tem dán ly.'),
+            action: SnackBarAction(label: 'Cài đặt', onPressed: _openPrinterSettingsSheet),
+          ),
+        );
+      }
+      return;
+    }
+    final err = await svc.printCupLabels(o);
+    if (!mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err), backgroundColor: Colors.red));
+    } else if (!silentOk) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã gửi lệnh in Tem dán ly!')));
+    }
+  }
+
+  void _openPrinterSettingsSheet() {
+    final svc = HuhiPrinterService.instance;
+    final billIpCtrl = TextEditingController(text: svc.bill.lanIp);
+    final labelIpCtrl = TextEditingController(text: svc.label.lanIp);
+    bool scanningLan = false;
+    List<String> foundIps = [];
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          Widget buildProfileCard({
+            required String title,
+            required String subtitle,
+            required IconData icon,
+            required PrinterProfile prof,
+            required TextEditingController ipCtrl,
+            required bool isLabel,
+          }) {
+            final sizeOptions = isLabel
+                ? const [('50x30', '50×30mm'), ('40x30', '40×30mm'), ('50x40', '50×40mm')]
+                : const [('k80', 'K80 (80mm)'), ('k58', 'K58 (58mm)')];
+            return Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(icon, color: const Color(0xFFD97706)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(title, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15)),
+                              Text(subtitle, style: const TextStyle(fontSize: 11.5, color: Colors.grey)),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          value: prof.enabled,
+                          onChanged: (v) => setS(() => prof.enabled = v),
+                        ),
+                      ],
+                    ),
+                    if (prof.enabled) ...[
+                      const Divider(height: 16),
+                      const Text('Kiểu kết nối', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                      const SizedBox(height: 6),
+                      SegmentedButton<String>(
+                        segments: const [
+                          ButtonSegment(value: 'lan', icon: Icon(Icons.wifi, size: 16), label: Text('LAN / Wi-Fi')),
+                          ButtonSegment(value: 'bt', icon: Icon(Icons.bluetooth, size: 16), label: Text('Bluetooth')),
+                        ],
+                        selected: {prof.connType},
+                        onSelectionChanged: (v) => setS(() => prof.connType = v.first),
+                      ),
+                      const SizedBox(height: 10),
+                      if (prof.connType == 'lan') ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: ipCtrl,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                decoration: const InputDecoration(
+                                  labelText: 'Địa chỉ IP máy in (port 9100)',
+                                  hintText: 'VD: 192.168.1.200',
+                                ),
+                                onChanged: (v) => prof.lanIp = v.trim(),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton.tonalIcon(
+                              onPressed: scanningLan
+                                  ? null
+                                  : () async {
+                                      setS(() => scanningLan = true);
+                                      final ips = await svc.scanLanPrinters();
+                                      if (!ctx.mounted) return;
+                                      setS(() {
+                                        foundIps = ips;
+                                        scanningLan = false;
+                                      });
+                                      if (ips.isEmpty) {
+                                        ScaffoldMessenger.of(ctx).showSnackBar(
+                                          const SnackBar(content: Text('Không tìm thấy máy in cổng 9100 trong mạng Wi-Fi hiện tại.')),
+                                        );
+                                      }
+                                    },
+                              icon: scanningLan
+                                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                  : const Icon(Icons.search, size: 16),
+                              label: const Text('Dò LAN'),
+                            ),
+                          ],
+                        ),
+                        if (foundIps.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            children: foundIps
+                                .map((ip) => ActionChip(
+                                      label: Text(ip),
+                                      onPressed: () => setS(() {
+                                        ipCtrl.text = ip;
+                                        prof.lanIp = ip;
+                                      }),
+                                    ))
+                                .toList(),
+                          ),
+                        ],
+                      ] else ...[
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                prof.btMac.isNotEmpty
+                                    ? 'Đã chọn: ${prof.btName.isNotEmpty ? prof.btName : prof.btMac}'
+                                    : 'Chưa chọn thiết bị Bluetooth',
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            FilledButton.tonalIcon(
+                              onPressed: () async {
+                                final (devs, err) = await svc.listBluetoothPrinters();
+                                if (!ctx.mounted) return;
+                                if (err != null) {
+                                  ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(err), backgroundColor: Colors.red));
+                                  return;
+                                }
+                                if (devs.isEmpty) {
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    const SnackBar(content: Text('Chưa có máy in nào ghép đôi Bluetooth trong Cài đặt máy.')),
+                                  );
+                                  return;
+                                }
+                                showDialog(
+                                  context: ctx,
+                                  builder: (dCtx) => AlertDialog(
+                                    title: const Text('Chọn máy in Bluetooth'),
+                                    content: SizedBox(
+                                      width: double.maxFinite,
+                                      child: ListView.builder(
+                                        shrinkWrap: true,
+                                        itemCount: devs.length,
+                                        itemBuilder: (_, idx) {
+                                          final d = devs[idx];
+                                          return ListTile(
+                                            leading: const Icon(Icons.print),
+                                            title: Text(d.name.isNotEmpty ? d.name : 'Thiết bị Bluetooth'),
+                                            subtitle: Text(d.macAdress),
+                                            onTap: () {
+                                              setS(() {
+                                                prof.btMac = d.macAdress;
+                                                prof.btName = d.name.isNotEmpty ? d.name : d.macAdress;
+                                              });
+                                              Navigator.pop(dCtx);
+                                            },
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.bluetooth_searching, size: 16),
+                              label: const Text('Chọn máy'),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      Text(isLabel ? 'Khổ tem' : 'Khổ giấy', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        children: sizeOptions
+                            .map((opt) => ChoiceChip(
+                                  label: Text(opt.$2),
+                                  selected: prof.paperSize == opt.$1,
+                                  onSelected: (_) => setS(() => prof.paperSize = opt.$1),
+                                ))
+                            .toList(),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Tự động in khi tạo đơn mới', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                        value: prof.autoPrint,
+                        onChanged: (v) => setS(() => prof.autoPrint = v),
+                      ),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: OutlinedButton.icon(
+                          onPressed: () async {
+                            prof.lanIp = ipCtrl.text.trim();
+                            await svc.save();
+                            final err = isLabel ? await svc.testPrintLabel() : await svc.testPrintBill();
+                            if (!ctx.mounted) return;
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                              SnackBar(
+                                content: Text(err ?? 'In thử thành công!'),
+                                backgroundColor: err == null ? Colors.green : Colors.red,
+                              ),
+                            );
+                          },
+                          icon: const Icon(Icons.print_outlined, size: 16),
+                          label: Text(isLabel ? 'In thử Tem' : 'In thử Bill'),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          }
+
+          return DraggableScrollableSheet(
+            initialChildSize: 0.86,
+            minChildSize: 0.5,
+            maxChildSize: 0.95,
+            expand: false,
+            builder: (_, scrollCtrl) => Padding(
+              padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.print_rounded, color: Color(0xFFD97706)),
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text('Cài đặt máy in Bill & Tem dán ly', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                        ),
+                        IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      controller: scrollCtrl,
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
+                      children: [
+                        buildProfileCard(
+                          title: 'Máy in Bill (Hóa đơn)',
+                          subtitle: 'Khổ K80 / K58 · Hỗ trợ tiếng Việt nét qua ESC/POS',
+                          icon: Icons.receipt_long_rounded,
+                          prof: svc.bill,
+                          ipCtrl: billIpCtrl,
+                          isLabel: false,
+                        ),
+                        buildProfileCard(
+                          title: 'Máy in Tem dán ly (Sticker)',
+                          subtitle: 'Khổ 50×30 / 40×30mm · Tự tách từng ly (1/2, 2/2) qua TSPL',
+                          icon: Icons.local_drink_rounded,
+                          prof: svc.label,
+                          ipCtrl: labelIpCtrl,
+                          isLabel: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD97706), padding: const EdgeInsets.symmetric(vertical: 13)),
+                        onPressed: () async {
+                          svc.bill.lanIp = billIpCtrl.text.trim();
+                          svc.label.lanIp = labelIpCtrl.text.trim();
+                          await svc.save();
+                          if (mounted) setState(() {});
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                        child: const Text('Lưu cấu hình máy in', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -3822,6 +4172,24 @@ class _HomePageState extends State<HomePage> {
         eventType: 'new',
       );
       if (_kdsPeriod != 'today') _loadRangeOrders(_kdsPeriod);
+      final createdOrderMap = {
+        'orderCode': code,
+        'items': finalItems,
+        'shippingFee': _posShippingFee,
+        'discount': _posDiscount,
+        'totalAmount': total,
+        'customerName': newCust,
+        'tableName': newTbl,
+        'paymentMethod': _posPayMethod,
+        'paymentStatus': 'unpaid',
+        'note': _posOrderNote.trim(),
+      };
+      if (HuhiPrinterService.instance.bill.autoPrint && HuhiPrinterService.instance.bill.isConfigured) {
+        _printOrderBill(createdOrderMap, silentOk: true);
+      }
+      if (HuhiPrinterService.instance.label.autoPrint && HuhiPrinterService.instance.label.isConfigured) {
+        _printOrderLabels(createdOrderMap, silentOk: true);
+      }
       setState(() {
         _posDateOffset = 0;
         _posCart.clear();
@@ -5460,6 +5828,21 @@ class _HomePageState extends State<HomePage> {
             ],
           ),
         ),
+        const SizedBox(height: 10),
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: ListTile(
+            leading: const Icon(Icons.print_rounded, color: Color(0xFFD97706)),
+            title: const Text('🖨️ Máy in Bill & Tem dán ly', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            subtitle: Text(
+              'Bill: ${HuhiPrinterService.instance.bill.isConfigured ? (HuhiPrinterService.instance.bill.connType == 'lan' ? HuhiPrinterService.instance.bill.lanIp : HuhiPrinterService.instance.bill.btName) : 'Chưa bật'} · '
+              'Tem: ${HuhiPrinterService.instance.label.isConfigured ? (HuhiPrinterService.instance.label.connType == 'lan' ? HuhiPrinterService.instance.label.lanIp : HuhiPrinterService.instance.label.btName) : 'Chưa bật'}',
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openPrinterSettingsSheet,
+          ),
+        ),
         if (_isAdmin) ...[
           const SizedBox(height: 10),
           Card(
@@ -5501,6 +5884,21 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ],
+        const SizedBox(height: 10),
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: ListTile(
+            leading: const Icon(Icons.print_rounded, color: Color(0xFFD97706)),
+            title: const Text('🖨️ Máy in Bill & Tem dán ly', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            subtitle: Text(
+              'Bill: ${HuhiPrinterService.instance.bill.isConfigured ? (HuhiPrinterService.instance.bill.connType == 'lan' ? HuhiPrinterService.instance.bill.lanIp : HuhiPrinterService.instance.bill.btName) : 'Chưa bật'} · '
+              'Tem: ${HuhiPrinterService.instance.label.isConfigured ? (HuhiPrinterService.instance.label.connType == 'lan' ? HuhiPrinterService.instance.label.lanIp : HuhiPrinterService.instance.label.btName) : 'Chưa bật'}',
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openPrinterSettingsSheet,
+          ),
+        ),
         if (_isAdmin) ...[
           const SizedBox(height: 10),
           Card(
@@ -5580,6 +5978,21 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ],
+        const SizedBox(height: 10),
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: ListTile(
+            leading: const Icon(Icons.print_rounded, color: Color(0xFFD97706)),
+            title: const Text('🖨️ Máy in Bill & Tem dán ly', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            subtitle: Text(
+              'Bill: ${HuhiPrinterService.instance.bill.isConfigured ? (HuhiPrinterService.instance.bill.connType == 'lan' ? HuhiPrinterService.instance.bill.lanIp : HuhiPrinterService.instance.bill.btName) : 'Chưa bật'} · '
+              'Tem: ${HuhiPrinterService.instance.label.isConfigured ? (HuhiPrinterService.instance.label.connType == 'lan' ? HuhiPrinterService.instance.label.lanIp : HuhiPrinterService.instance.label.btName) : 'Chưa bật'}',
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openPrinterSettingsSheet,
+          ),
+        ),
         if (_isAdmin) ...[
           const SizedBox(height: 10),
           Card(
@@ -5621,6 +6034,21 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ],
+        const SizedBox(height: 10),
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: ListTile(
+            leading: const Icon(Icons.print_rounded, color: Color(0xFFD97706)),
+            title: const Text('🖨️ Máy in Bill & Tem dán ly', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            subtitle: Text(
+              'Bill: ${HuhiPrinterService.instance.bill.isConfigured ? (HuhiPrinterService.instance.bill.connType == 'lan' ? HuhiPrinterService.instance.bill.lanIp : HuhiPrinterService.instance.bill.btName) : 'Chưa bật'} · '
+              'Tem: ${HuhiPrinterService.instance.label.isConfigured ? (HuhiPrinterService.instance.label.connType == 'lan' ? HuhiPrinterService.instance.label.lanIp : HuhiPrinterService.instance.label.btName) : 'Chưa bật'}',
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openPrinterSettingsSheet,
+          ),
+        ),
         if (_isAdmin) ...[
           const SizedBox(height: 10),
           Card(

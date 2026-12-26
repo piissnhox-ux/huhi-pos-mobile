@@ -326,9 +326,16 @@ jobs:
                   "android.permission.FOREGROUND_SERVICE",
                   "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
                   "android.permission.DETECT_SCREEN_CAPTURE",
+                  "android.permission.BLUETOOTH_CONNECT",
               ):
                   if perm not in mtxt:
                       perms.append(f'<uses-permission android:name="{perm}"/>')
+              if "android.permission.BLUETOOTH_SCAN" not in mtxt:
+                  perms.append('<uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>')
+              if "android.permission.BLUETOOTH\"" not in mtxt:
+                  perms.append('<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>')
+              if "android.permission.BLUETOOTH_ADMIN" not in mtxt:
+                  perms.append('<uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>')
               if perms:
                   mtxt = mtxt.replace("<application", "\n    ".join(perms) + "\n    <application", 1)
               if "HuhiKeepAliveService" not in mtxt:
@@ -405,6 +412,9 @@ jobs:
               pl["NSPhotoLibraryUsageDescription"] = "Chọn ảnh món ăn từ thư viện để cập nhật thực đơn HUHI."
               pl["NSPhotoLibraryAddUsageDescription"] = "Tự động lưu ảnh hóa đơn đầy đủ vào Thư viện Ảnh để gửi khách."
               pl["NSCameraUsageDescription"] = "Chụp ảnh món ăn để cập nhật thực đơn HUHI."
+              pl["NSBluetoothAlwaysUsageDescription"] = "Kết nối máy in bill và máy in tem dán ly qua Bluetooth."
+              pl["NSBluetoothPeripheralUsageDescription"] = "Kết nối máy in bill và máy in tem dán ly qua Bluetooth."
+              pl["NSLocalNetworkUsageDescription"] = "Kết nối máy in bill và máy in tem dán ly qua mạng LAN/Wi-Fi nội bộ."
               pl["UIBackgroundModes"] = list(dict.fromkeys(pl.get("UIBackgroundModes", []) + ["audio", "remote-notification"]))
               url_types = pl.get("CFBundleURLTypes", [])
               rev_id = "com.googleusercontent.apps.1062932761853-aeitdlqkhvdgnbgisg1f1oimhi67r56c"
