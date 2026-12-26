@@ -661,22 +661,69 @@ class HuhiPrinterService {
       final prefix = (tpl.showCustomer && custNoPhone.isNotEmpty && isGrab) ? 'Ghi chú cho $custNoPhone: ' : '';
       drawTextC('$prefix${tpl.footerText.trim()}', size: fs(isSmall ? 15 : 18), weight: FontWeight.w600, bottomGap: gapBase);
     }
+    var printedBottomMeme = false;
     if (tpl.showQr && !isGrab && total > 0) {
       final qrImg = await _fetchVietQrImage(total, code);
+      final memeImg = await _loadAssetImage('assets/qr-meme-bw.png');
       if (qrImg != null) {
-        final qrSize = isSmall ? 220.0 : 280.0;
-        final dx = (widthPx - qrSize) / 2;
-        canvas.drawImageRect(
-          qrImg,
-          Rect.fromLTWH(0, 0, qrImg.width.toDouble(), qrImg.height.toDouble()),
-          Rect.fromLTWH(dx, y + 4, qrSize, qrSize),
-          Paint(),
-        );
-        y += qrSize + 8;
-        drawTextC('MB Bank · 9917653391 · HUHI', size: fs(isSmall ? 15 : 18), weight: FontWeight.w700, align: TextAlign.center, bottomGap: 6);
+        y += 2;
+        if (memeImg != null) {
+          final memeH = isSmall ? 155.0 : 215.0;
+          final memeW = memeH * (memeImg.width / memeImg.height);
+          final qrSize = isSmall ? 148.0 : 205.0;
+          final memeX = widthPx - memeW;
+          final qrX = (memeX - qrSize + (isSmall ? 6.0 : 10.0)).clamp(8.0, widthPx - qrSize);
+          // Compact account + amount header right above QR, shifted up
+          final tp1 = TextPainter(
+            text: TextSpan(
+              text: 'HO KINH DOANH HUHI',
+              style: TextStyle(color: Colors.black, fontSize: fs(isSmall ? 13 : 16), fontWeight: FontWeight.w800),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout(maxWidth: widthPx - qrX - 8);
+          tp1.paint(canvas, Offset(qrX, y));
+          y += tp1.height + 1;
+          final tp2 = TextPainter(
+            text: TextSpan(
+              text: 'MB Bank · 9917653391 · ${fmtVnd(total)}',
+              style: TextStyle(color: Colors.black, fontSize: fs(isSmall ? 12 : 15), fontWeight: FontWeight.w600),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout(maxWidth: widthPx - qrX - 8);
+          tp2.paint(canvas, Offset(qrX, y));
+          y += tp2.height + 4;
+          final blockBottom = y + qrSize;
+          canvas.drawImageRect(
+            qrImg,
+            Rect.fromLTWH(0, 0, qrImg.width.toDouble(), qrImg.height.toDouble()),
+            Rect.fromLTWH(qrX, y, qrSize, qrSize),
+            Paint(),
+          );
+          canvas.drawImageRect(
+            memeImg,
+            Rect.fromLTWH(0, 0, memeImg.width.toDouble(), memeImg.height.toDouble()),
+            Rect.fromLTWH(memeX, blockBottom - memeH, memeW, memeH),
+            Paint(),
+          );
+          y = blockBottom;
+          printedBottomMeme = true;
+        } else {
+          final qrSize = isSmall ? 190.0 : 240.0;
+          final dx = (widthPx - qrSize) / 2;
+          canvas.drawImageRect(
+            qrImg,
+            Rect.fromLTWH(0, 0, qrImg.width.toDouble(), qrImg.height.toDouble()),
+            Rect.fromLTWH(dx, y + 2, qrSize, qrSize),
+            Paint(),
+          );
+          y += qrSize + 6;
+          drawTextC('MB Bank · 9917653391 · HUHI', size: fs(isSmall ? 15 : 18), weight: FontWeight.w700, align: TextAlign.center, bottomGap: 4);
+        }
       }
     }
-    y += (tpl.lineSpacing == 'tight' ? 8 : 16);
+    if (!printedBottomMeme) {
+      y += (tpl.lineSpacing == 'tight' ? 8 : 16);
+    }
 
     final heightPx = y.ceil().clamp(64, 3800);
     final pic = rec.endRecording();
@@ -699,7 +746,7 @@ class HuhiPrinterService {
   Future<ui.Image?> _fetchVietQrImage(int amount, String code) async {
     try {
       final uri = Uri.parse(
-        'https://img.vietqr.io/image/MB-9917653391-compact2.png?amount=$amount&addInfo=${Uri.encodeComponent(code)}&accountName=HO%20KINH%20DOANH%20HUHI',
+        'https://img.vietqr.io/image/MB-9917653391-qr_only.png?amount=$amount&addInfo=${Uri.encodeComponent(code)}&accountName=HO%20KINH%20DOANH%20HUHI',
       );
       final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
       final req = await client.getUrl(uri);

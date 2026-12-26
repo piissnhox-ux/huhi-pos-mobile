@@ -43,5 +43,6 @@ flutter:
     - assets/huy-don.wav
     - assets/ting.wav
     - assets/qr-meme-bg.png
+    - assets/qr-meme-bw.png
     - assets/icon.png
     - assets/grabfood-logo.png
