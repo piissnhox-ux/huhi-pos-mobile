@@ -432,10 +432,62 @@ class HuhiPrinterService {
       final widthPx = bill.paperSize == 'k58' ? 384 : 576;
       final raster = await _renderReceiptBitmap(order, widthPx);
       final bytes = _encodeEscPosRaster(raster.$1, raster.$2, raster.$3);
-      return await sendRawBytes(bill, bytes);
+      final err = await sendRawBytes(bill, bytes);
+      if (err != null && bill.connType == 'bt') {
+        final txtBytes = _encodeEscPosTextFallback(order);
+        final fbErr = await sendRawBytes(bill, txtBytes);
+        if (fbErr == null) {
+          return 'Đã in bằng chế độ chữ dự phòng (ảnh lỗi: $err)';
+        }
+      }
+      return err;
     } catch (e) {
       return 'Lỗi tạo/in bill: $e';
     }
+  }
+
+  String _stripVn(String s) {
+    const src = 'àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵđ'
+        'ÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴĐ';
+    const dst = 'aaaaaaaaaaaaaaaaaeeeeeeeeeeeiiiiiooooooooooooooooouuuuuuuuuuuyyyyyd'
+        'AAAAAAAAAAAAAAAAAEEEEEEEEEEEIIIIIOOOOOOOOOOOOOOOOOUUUUUUUUUUUYYYYYD';
+    final buf = StringBuffer();
+    for (final ch in s.split('')) {
+      final idx = src.indexOf(ch);
+      buf.write(idx >= 0 ? dst[idx] : ch);
+    }
+    return buf.toString();
+  }
+
+  List<int> _encodeEscPosTextFallback(Map<String, dynamic> o) {
+    final isGrab = o['source'] == 'grab';
+    final tpl = templateForOrder(o);
+    final sb = StringBuffer();
+    final code = (o['orderCode'] ?? '').toString();
+    sb.writeln(_stripVn(tpl.shopName.isNotEmpty ? tpl.shopName : 'HUHI'));
+    sb.writeln('${isGrab ? "GRABFOOD " : ""}#${_stripVn(code)}');
+    final cust = _stripVn((o['customerName'] ?? '').toString());
+    if (cust.isNotEmpty) sb.writeln('Khach: $cust');
+    sb.writeln('--------------------------------');
+    for (final raw in (o['items'] as List? ?? [])) {
+      final it = Map<String, dynamic>.from(raw as Map);
+      final qty = (it['qty'] as num?)?.toInt() ?? 1;
+      final price = (it['unitPrice'] as num?)?.toInt() ?? 0;
+      final nm = _stripVn((it['name'] ?? '').toString());
+      sb.writeln(tpl.showPrices ? '${qty}x $nm - ${_fmtVnd(price * qty)}' : '${qty}x $nm');
+      for (final m in (it['modifiers'] as List? ?? [])) {
+        sb.writeln('  + ${_stripVn((m['name'] ?? '').toString())}');
+      }
+      final n = (it['note'] ?? '').toString().trim();
+      if (n.isNotEmpty) sb.writeln('  * ${_stripVn(n)}');
+    }
+    sb.writeln('--------------------------------');
+    if (tpl.showPrices) {
+      final tot = (o['totalAmount'] as num?)?.toInt() ?? 0;
+      sb.writeln('TONG CONG: ${_fmtVnd(tot).replaceAll(' đ', 'd')}');
+    }
+    sb.writeln('================================\n\n\n');
+    return <int>[0x1B, 0x40, ...ascii.encode(sb.toString())];
   }
 
   Future<String?> printCupLabels(Map<String, dynamic> order, {bool force = false}) async {
@@ -996,10 +1048,14 @@ class HuhiPrinterService {
   }
 
   String? _lastBtErr;
+  int? _workingBtChunkSize;
 
   Future<bool> _writeBluetoothChunked(List<int> bytes) async {
     _lastBtErr = null;
-    for (final chunkSize in const [96, 48, 20]) {
+    final candidates = _workingBtChunkSize != null
+        ? [_workingBtChunkSize!, ...const [120, 80, 48, 20].where((c) => c != _workingBtChunkSize)]
+        : const [120, 80, 48, 20];
+    for (final chunkSize in candidates) {
       var okAll = true;
       for (var i = 0; i < bytes.length; i += chunkSize) {
         final end = (i + chunkSize < bytes.length) ? i + chunkSize : bytes.length;
@@ -1007,25 +1063,28 @@ class HuhiPrinterService {
         var ok = await PrintBluetoothThermal.writeBytes(slice)
             .timeout(const Duration(seconds: 8), onTimeout: () => false);
         if (!ok) {
-          await Future.delayed(const Duration(milliseconds: 90));
+          await Future.delayed(const Duration(milliseconds: 80));
           ok = await PrintBluetoothThermal.writeBytes(slice)
               .timeout(const Duration(seconds: 8), onTimeout: () => false);
         }
         if (!ok) {
           _lastBtErr = 'chunk=$chunkSize @ $i/${bytes.length}';
+          _workingBtChunkSize = null;
           okAll = false;
-          // If first chunk failed with this chunkSize, try smaller chunkSize; otherwise abort
           if (i > 0) return false;
           break;
         }
-        await Future.delayed(const Duration(milliseconds: 28));
+        await Future.delayed(Duration(milliseconds: chunkSize <= 20 ? 12 : 16));
       }
-      if (okAll) return true;
+      if (okAll) {
+        _workingBtChunkSize = chunkSize;
+        return true;
+      }
     }
     return false;
   }
 
-  /// ESC/POS GS v 0 monochrome raster in 128-row bands (prevents buffer overflow on 58mm BLE printers).
+  /// ESC/POS GS v 0 monochrome raster in 24-row bands, skipping blank bands with ESC J.
   List<int> _encodeEscPosRaster(Uint8List rgba, int w, int h) {
     final wb = (w + 7) ~/ 8;
     final out = BytesBuilder();
@@ -1033,7 +1092,9 @@ class HuhiPrinterService {
     const bandRows = 24;
     for (var y0 = 0; y0 < h; y0 += bandRows) {
       final bandH = (y0 + bandRows <= h) ? bandRows : (h - y0);
-      out.add([0x1D, 0x76, 0x30, 0x00, wb & 0xFF, (wb >> 8) & 0xFF, bandH & 0xFF, (bandH >> 8) & 0xFF]);
+      final bandBytes = Uint8List(bandH * wb);
+      var hasBlack = false;
+      var pos = 0;
       for (var y = y0; y < y0 + bandH; y++) {
         for (var xb = 0; xb < wb; xb++) {
           var b = 0;
@@ -1045,8 +1106,15 @@ class HuhiPrinterService {
               if (luma < 170) b |= (0x80 >> bit);
             }
           }
-          out.addByte(b);
+          if (b != 0) hasBlack = true;
+          bandBytes[pos++] = b;
         }
+      }
+      if (!hasBlack) {
+        out.add([0x1B, 0x4A, bandH]); // ESC J n: feed blank rows without sending 0s
+      } else {
+        out.add([0x1D, 0x76, 0x30, 0x00, wb & 0xFF, (wb >> 8) & 0xFF, bandH & 0xFF, (bandH >> 8) & 0xFF]);
+        out.add(bandBytes);
       }
     }
     out.add([0x1B, 0x64, 0x04]); // Feed 4 lines
