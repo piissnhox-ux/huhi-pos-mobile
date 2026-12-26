@@ -402,7 +402,7 @@ class HuhiPrinterService {
           if (!ok) return 'Không kết nối được máy in Bluetooth ${p.btName.isNotEmpty ? p.btName : mac}.';
           _connectedBtMac = mac;
         }
-        var okWrite = await PrintBluetoothThermal.writeBytes(bytes);
+        var okWrite = await _writeBluetoothChunked(bytes);
         if (!okWrite) {
           // Stale connection after walking out of range: reconnect once and retry
           try {
@@ -411,7 +411,7 @@ class HuhiPrinterService {
             final reOk = await PrintBluetoothThermal.connect(macPrinterAddress: mac);
             if (reOk) {
               _connectedBtMac = mac;
-              okWrite = await PrintBluetoothThermal.writeBytes(bytes);
+              okWrite = await _writeBluetoothChunked(bytes);
             }
           } catch (_) {}
         }
@@ -964,27 +964,45 @@ class HuhiPrinterService {
     return bd!.buffer.asUint8List();
   }
 
-  /// ESC/POS GS v 0 monochrome raster: bit 1 = black dot, bit 0 = white.
+  Future<bool> _writeBluetoothChunked(List<int> bytes) async {
+    const chunkSize = 180;
+    if (bytes.length <= chunkSize) {
+      return PrintBluetoothThermal.writeBytes(bytes);
+    }
+    for (var i = 0; i < bytes.length; i += chunkSize) {
+      final end = (i + chunkSize < bytes.length) ? i + chunkSize : bytes.length;
+      final ok = await PrintBluetoothThermal.writeBytes(bytes.sublist(i, end));
+      if (!ok) return false;
+      await Future.delayed(const Duration(milliseconds: 14));
+    }
+    return true;
+  }
+
+  /// ESC/POS GS v 0 monochrome raster in 128-row bands (prevents buffer overflow on 58mm BLE printers).
   List<int> _encodeEscPosRaster(Uint8List rgba, int w, int h) {
     final wb = (w + 7) ~/ 8;
     final out = BytesBuilder();
     out.add([0x1B, 0x40]); // ESC @ init
-    out.add([0x1D, 0x76, 0x30, 0x00, wb & 0xFF, (wb >> 8) & 0xFF, h & 0xFF, (h >> 8) & 0xFF]);
-    for (var y = 0; y < h; y++) {
-      for (var xb = 0; xb < wb; xb++) {
-        var b = 0;
-        for (var bit = 0; bit < 8; bit++) {
-          final x = xb * 8 + bit;
-          if (x < w) {
-            final idx = (y * w + x) * 4;
-            final luma = (rgba[idx] * 299 + rgba[idx + 1] * 587 + rgba[idx + 2] * 114) ~/ 1000;
-            if (luma < 170) b |= (0x80 >> bit);
+    const bandRows = 128;
+    for (var y0 = 0; y0 < h; y0 += bandRows) {
+      final bandH = (y0 + bandRows <= h) ? bandRows : (h - y0);
+      out.add([0x1D, 0x76, 0x30, 0x00, wb & 0xFF, (wb >> 8) & 0xFF, bandH & 0xFF, (bandH >> 8) & 0xFF]);
+      for (var y = y0; y < y0 + bandH; y++) {
+        for (var xb = 0; xb < wb; xb++) {
+          var b = 0;
+          for (var bit = 0; bit < 8; bit++) {
+            final x = xb * 8 + bit;
+            if (x < w) {
+              final idx = (y * w + x) * 4;
+              final luma = (rgba[idx] * 299 + rgba[idx + 1] * 587 + rgba[idx + 2] * 114) ~/ 1000;
+              if (luma < 170) b |= (0x80 >> bit);
+            }
           }
+          out.addByte(b);
         }
-        out.addByte(b);
       }
     }
-    out.add([0x1B, 0x64, 0x03]); // Feed 3 lines
+    out.add([0x1B, 0x64, 0x04]); // Feed 4 lines
     out.add([0x1D, 0x56, 0x42, 0x00]); // Partial cut
     return out.toBytes();
   }
