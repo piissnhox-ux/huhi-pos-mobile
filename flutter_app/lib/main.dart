@@ -2268,6 +2268,30 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  BoxDecoration _bubblyDecoration(bool isDark, {double radius = 20}) {
+    return BoxDecoration(
+      borderRadius: BorderRadius.circular(radius),
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: isDark
+            ? [const Color(0xFFFFEBAF).withOpacity(0.14), const Color(0xFF261E0F).withOpacity(0.62)]
+            : [Colors.white.withOpacity(0.76), const Color(0xFFFFFAEB).withOpacity(0.50)],
+      ),
+      border: Border.all(
+        color: isDark ? const Color(0xFFFDE047).withOpacity(0.24) : Colors.white.withOpacity(0.85),
+        width: 0.5,
+      ),
+      boxShadow: [
+        BoxShadow(
+          color: (isDark ? Colors.black : const Color(0xFF8C640F)).withOpacity(isDark ? 0.48 : 0.16),
+          blurRadius: 18,
+          offset: const Offset(0, 7),
+        ),
+      ],
+    );
+  }
+
   Widget _buildKdsTab(bool isDark) {
     final source = _kdsPeriod == 'today' ? _orders : _rangeOrders;
     final filtered = source.where((o) {
@@ -2381,8 +2405,8 @@ class _HomePageState extends State<HomePage> {
               physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
               padding: const EdgeInsets.fromLTRB(12, 2, 12, 100),
             children: [
-              Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              Container(
+          decoration: _bubblyDecoration(isDark, radius: 18),
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
@@ -2457,7 +2481,7 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         if (filtered.isEmpty)
           const Padding(
             padding: EdgeInsets.all(32),
@@ -5004,8 +5028,8 @@ class _HomePageState extends State<HomePage> {
               physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
               padding: const EdgeInsets.fromLTRB(12, 2, 12, 100),
             children: [
-              Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              Container(
+          decoration: _bubblyDecoration(isDark, radius: 20),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -6507,37 +6531,6 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ],
-        const SizedBox(height: 10),
-        Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          child: ListTile(
-            leading: const Icon(Icons.print_rounded, color: Color(0xFFD97706)),
-            title: const Text('🖨️ Máy in Bill & Tem dán ly', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-            subtitle: Text(
-              'Bill: ${HuhiPrinterService.instance.bill.isConfigured ? (HuhiPrinterService.instance.bill.connType == 'lan' ? HuhiPrinterService.instance.bill.lanIp : HuhiPrinterService.instance.bill.btName) : 'Chưa bật'} · '
-              'Tem: ${HuhiPrinterService.instance.label.isConfigured ? (HuhiPrinterService.instance.label.connType == 'lan' ? HuhiPrinterService.instance.label.lanIp : HuhiPrinterService.instance.label.btName) : 'Chưa bật'}',
-              style: const TextStyle(fontSize: 12),
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openPrinterSettingsSheet,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          child: ListTile(
-            leading: const Icon(Icons.edit_document, color: Color(0xFFD97706)),
-            title: const Text('📝 Chỉnh sửa mẫu in đơn', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-            subtitle: Text(
-              '${HuhiPrinterService.instance.template.shopName} · Cỡ chữ ${HuhiPrinterService.instance.template.fontScale.toUpperCase()}',
-              style: const TextStyle(fontSize: 12),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openReceiptTemplateSheet,
-          ),
-        ),
         if (_isAdmin) ...[
           const SizedBox(height: 10),
           Card(
@@ -6689,37 +6682,6 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
         ],
-        const SizedBox(height: 10),
-        Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          child: ListTile(
-            leading: const Icon(Icons.print_rounded, color: Color(0xFFD97706)),
-            title: const Text('🖨️ Máy in Bill & Tem dán ly', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-            subtitle: Text(
-              'Bill: ${HuhiPrinterService.instance.bill.isConfigured ? (HuhiPrinterService.instance.bill.connType == 'lan' ? HuhiPrinterService.instance.bill.lanIp : HuhiPrinterService.instance.bill.btName) : 'Chưa bật'} · '
-              'Tem: ${HuhiPrinterService.instance.label.isConfigured ? (HuhiPrinterService.instance.label.connType == 'lan' ? HuhiPrinterService.instance.label.lanIp : HuhiPrinterService.instance.label.btName) : 'Chưa bật'}',
-              style: const TextStyle(fontSize: 12),
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openPrinterSettingsSheet,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          child: ListTile(
-            leading: const Icon(Icons.edit_document, color: Color(0xFFD97706)),
-            title: const Text('📝 Chỉnh sửa mẫu in đơn', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-            subtitle: Text(
-              '${HuhiPrinterService.instance.template.shopName} · Cỡ chữ ${HuhiPrinterService.instance.template.fontScale.toUpperCase()}',
-              style: const TextStyle(fontSize: 12),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openReceiptTemplateSheet,
-          ),
-        ),
         if (_isAdmin) ...[
           const SizedBox(height: 10),
           Card(

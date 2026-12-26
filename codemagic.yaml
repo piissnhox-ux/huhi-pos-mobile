@@ -30,6 +30,9 @@ workflows:
               pl["NSPhotoLibraryUsageDescription"] = "Chọn ảnh món ăn từ thư viện để cập nhật thực đơn HUHI."
               pl["NSPhotoLibraryAddUsageDescription"] = "Tự động lưu ảnh hóa đơn đầy đủ vào Thư viện Ảnh để gửi khách."
               pl["NSCameraUsageDescription"] = "Chụp ảnh món ăn để cập nhật thực đơn HUHI."
+              pl["NSBluetoothAlwaysUsageDescription"] = "Kết nối máy in bill và máy in tem dán ly qua Bluetooth."
+              pl["NSBluetoothPeripheralUsageDescription"] = "Kết nối máy in bill và máy in tem dán ly qua Bluetooth."
+              pl["NSLocalNetworkUsageDescription"] = "Kết nối máy in bill và máy in tem dán ly qua mạng LAN/Wi-Fi nội bộ."
               pl["UIBackgroundModes"] = list(dict.fromkeys(pl.get("UIBackgroundModes", []) + ["audio", "remote-notification"]))
               url_types = pl.get("CFBundleURLTypes", [])
               rev_id = "com.googleusercontent.apps.1062932761853-aeitdlqkhvdgnbgisg1f1oimhi67r56c"
