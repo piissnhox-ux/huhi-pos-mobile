@@ -3464,7 +3464,7 @@ class _HomePageState extends State<HomePage> {
                                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                                   ),
                                 const Text(
-                                  '------------------------------------------------------------',
+                                  '----------------------------------------------------------------------------------------------------------------------------------------------------------------',
                                   maxLines: 1,
                                   overflow: TextOverflow.clip,
                                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1),
@@ -3492,7 +3492,7 @@ class _HomePageState extends State<HomePage> {
                                 if (extraNoteCtrl.text.trim().isNotEmpty)
                                   Text(extraNoteCtrl.text.trim(), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600)),
                                 const Text(
-                                  '------------------------------------------------------------',
+                                  '----------------------------------------------------------------------------------------------------------------------------------------------------------------',
                                   maxLines: 1,
                                   overflow: TextOverflow.clip,
                                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1),
@@ -3500,7 +3500,7 @@ class _HomePageState extends State<HomePage> {
                                 if (editChannel == 'grab' && tpl.showCutlery) ...[
                                   const Text('✗ Không cần dụng cụ ăn uống', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5)),
                                   const Text(
-                                  '------------------------------------------------------------',
+                                  '----------------------------------------------------------------------------------------------------------------------------------------------------------------',
                                   maxLines: 1,
                                   overflow: TextOverflow.clip,
                                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1),
@@ -3564,7 +3564,7 @@ class _HomePageState extends State<HomePage> {
                                   ),
                                 const SizedBox(height: 4),
                                 const Text(
-                                  '============================================================',
+                                  '================================================================================================================================================================',
                                   maxLines: 1,
                                   overflow: TextOverflow.clip,
                                   style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1),
