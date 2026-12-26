@@ -520,6 +520,7 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription? _subHours;
   StreamSubscription? _subGift;
   StreamSubscription? _subTables;
+  StreamSubscription? _subReceiptTpls;
   StreamSubscription? _subStaff;
   Timer? _syncTimer;
   List<String> _shopTables = [];
@@ -987,6 +988,19 @@ class _HomePageState extends State<HomePage> {
         setState(() => _shopTables = list);
       }
     });
+    _subReceiptTpls = FirebaseFirestore.instance.collection('menu_config').doc('receipt_templates').snapshots().listen((snap) async {
+      if (!snap.exists) return;
+      final data = snap.data() ?? {};
+      final svc = HuhiPrinterService.instance;
+      if (data['pos'] is Map) {
+        svc.template = ReceiptTemplate.fromJson(Map<String, dynamic>.from(data['pos'] as Map));
+      }
+      if (data['grab'] is Map) {
+        svc.templateGrab = ReceiptTemplate.fromJson(Map<String, dynamic>.from(data['grab'] as Map), defaultPrices: true);
+      }
+      await svc.save();
+      if (mounted) setState(() {});
+    });
 
     if (_isAdmin) {
       _subStaff = FirebaseFirestore.instance.collection('staff_accounts').snapshots().listen((snap) {
@@ -1100,6 +1114,7 @@ class _HomePageState extends State<HomePage> {
     _subHours?.cancel();
     _subGift?.cancel();
     _subTables?.cancel();
+    _subReceiptTpls?.cancel();
     _subStaff?.cancel();
     _syncTimer?.cancel();
     _focusTimer?.cancel();
@@ -3448,7 +3463,12 @@ class _HomePageState extends State<HomePage> {
                                     editChannel == 'grab' ? '2 sản phẩm cho Đức Duy' : '2 sản phẩm cho #Bàn 3',
                                     style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5),
                                   ),
-                                const Text('------------------------------', textAlign: TextAlign.center),
+                                const Text(
+                                  '------------------------------------------------------------',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.clip,
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1),
+                                ),
                                 Row(
                                   children: [
                                     Container(
@@ -3471,10 +3491,20 @@ class _HomePageState extends State<HomePage> {
                                   ),
                                 if (extraNoteCtrl.text.trim().isNotEmpty)
                                   Text(extraNoteCtrl.text.trim(), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600)),
-                                const Text('------------------------------', textAlign: TextAlign.center),
+                                const Text(
+                                  '------------------------------------------------------------',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.clip,
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1),
+                                ),
                                 if (editChannel == 'grab' && tpl.showCutlery) ...[
                                   const Text('✗ Không cần dụng cụ ăn uống', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 11.5)),
-                                  const Text('------------------------------', textAlign: TextAlign.center),
+                                  const Text(
+                                  '------------------------------------------------------------',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.clip,
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1),
+                                ),
                                 ],
                                 if (tpl.showPrices) ...[
                                   const Row(
@@ -3532,6 +3562,13 @@ class _HomePageState extends State<HomePage> {
                                             ),
                                           ),
                                   ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  '============================================================',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.clip,
+                                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1),
+                                ),
                               ],
                             ),
                           ),
@@ -3668,6 +3705,13 @@ class _HomePageState extends State<HomePage> {
                         onPressed: () async {
                           flushCtrlsToTpl();
                           await svc.save();
+                          try {
+                            await FirebaseFirestore.instance.collection('menu_config').doc('receipt_templates').set({
+                              'pos': svc.template.toJson(),
+                              'grab': svc.templateGrab.toJson(),
+                              'updatedAt': FieldValue.serverTimestamp(),
+                            }, SetOptions(merge: true));
+                          } catch (_) {}
                           svc.startAutoReconnectLoop();
                           if (mounted) setState(() {});
                           if (ctx.mounted) Navigator.pop(ctx);

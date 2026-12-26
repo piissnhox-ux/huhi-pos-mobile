@@ -557,17 +557,17 @@ class HuhiPrinterService {
     void drawDashed() {
       y += 4;
       final p = Paint()..color = const Color(0xFF000000)..strokeWidth = 2;
-      for (double x = pad; x < widthPx - pad; x += 12) {
-        canvas.drawLine(Offset(x, y), Offset((x + 7).clamp(pad, widthPx - pad), y), p);
+      for (double x = 2.0; x < widthPx - 2.0; x += 12) {
+        canvas.drawLine(Offset(x, y), Offset((x + 7).clamp(2.0, widthPx - 2.0), y), p);
       }
       y += 10;
     }
 
     final tpl = templateForOrder(o);
     final scaleMul = switch (tpl.fontScale) {
-      'sm' => 0.88,
-      'lg' => 1.14,
-      _ => 1.0,
+      'sm' => 0.98,
+      'lg' => 1.26,
+      _ => 1.12,
     };
     final lineH = switch (tpl.lineSpacing) {
       'tight' => 1.05,
@@ -625,10 +625,21 @@ class HuhiPrinterService {
     void drawDashedC() {
       y += gapBase;
       final p = Paint()..color = const Color(0xFF000000)..strokeWidth = 2;
-      for (double x = pad; x < widthPx - pad; x += 12) {
-        canvas.drawLine(Offset(x, y), Offset((x + 7).clamp(pad, widthPx - pad), y), p);
+      for (double x = 2.0; x < widthPx - 2.0; x += 12) {
+        canvas.drawLine(Offset(x, y), Offset((x + 7).clamp(2.0, widthPx - 2.0), y), p);
       }
       y += gapBase + 3;
+    }
+
+    void drawBottomEqualsC() {
+      y += gapBase;
+      final p = Paint()..color = const Color(0xFF000000)..strokeWidth = 1.8;
+      for (double x = 2.0; x < widthPx - 2.0; x += 12) {
+        final x2 = (x + 8).clamp(2.0, widthPx - 2.0);
+        canvas.drawLine(Offset(x, y), Offset(x2, y), p);
+        canvas.drawLine(Offset(x, y + 4), Offset(x2, y + 4), p);
+      }
+      y += gapBase + 6;
     }
 
     // Paint a big white background first (up to 4000px, cropped at endHeight)
@@ -842,8 +853,10 @@ class HuhiPrinterService {
       }
     }
     if (!printedBottomMeme) {
-      y += (tpl.lineSpacing == 'tight' ? 8 : 16);
+      y += (tpl.lineSpacing == 'tight' ? 4 : 8);
     }
+    drawBottomEqualsC();
+    y += 4;
 
     final heightPx = y.ceil().clamp(64, 3800);
     final pic = rec.endRecording();
