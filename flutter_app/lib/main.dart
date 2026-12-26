@@ -2317,8 +2317,8 @@ class _HomePageState extends State<HomePage> {
     final grossSum = valid.fold<int>(0, (s, o) => s + (o['source'] == 'grab_ad' ? 0 : (o['totalAmount'] as num? ?? 0).toInt()));
     final taxCommSum = valid.fold<int>(0, (s, o) => s + _orderTaxComm(o));
     final adFeeSum = valid.fold<int>(0, (s, o) => s + _orderAdFee(o));
-    final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + _orderNet(o));
-    final debtSum = revSum - paidSum;
+    final paidSum = valid.where((o) => o['source'] != 'grab_ad' && o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+    final debtSum = max(0, grossSum - paidSum);
 
     const periodOpts = [
       ('today', 'Hôm nay'),
@@ -4955,8 +4955,8 @@ class _HomePageState extends State<HomePage> {
     final grossSum = valid.fold<int>(0, (s, o) => s + (o['source'] == 'grab_ad' ? 0 : (o['totalAmount'] as num? ?? 0).toInt()));
     final taxCommSum = valid.fold<int>(0, (s, o) => s + _orderTaxComm(o));
     final adFeeSum = valid.fold<int>(0, (s, o) => s + _orderAdFee(o));
-    final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + _orderNet(o));
-    final debtSum = total - paidSum;
+    final paidSum = valid.where((o) => o['source'] != 'grab_ad' && o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
+    final debtSum = max(0, grossSum - paidSum);
     final buckets = _buildOverviewBuckets(valid);
     final maxBucket = max(1, buckets.fold<int>(0, (m, b) => max(m, b.value)));
     final isOtherActive = !const {'today', 'yesterday', 'month'}.contains(_revPeriod);
