@@ -768,7 +768,7 @@ class HuhiPrinterService {
           y += tp1.height + 1;
           final tp2 = TextPainter(
             text: TextSpan(
-              text: 'MB Bank · 9917653391 · ${fmtVnd(total)}',
+              text: 'MB Bank · 9917653391 · ${_fmtVnd(total)}',
               style: TextStyle(color: Colors.black, fontSize: fs(isSmall ? 12 : 15), fontWeight: FontWeight.w600),
             ),
             textDirection: ui.TextDirection.ltr,
