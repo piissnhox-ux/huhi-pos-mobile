@@ -137,19 +137,22 @@ class HuhiBepApp extends StatelessWidget {
 
   ThemeData _buildTheme(Brightness b) {
     final isDark = b == Brightness.dark;
-    final borderCol = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
-    final fillCol = isDark ? Colors.white.withOpacity(0.08) : Colors.white.withOpacity(0.75);
-    final cardCol = isDark ? Colors.white.withOpacity(0.08) : Colors.white.withOpacity(0.68);
-    final solidModalCol = isDark ? const Color(0xFF111827) : Colors.white;
+    final borderCol = isDark ? const Color(0xFFFDE047).withOpacity(0.18) : Colors.white.withOpacity(0.75);
+    final fillCol = isDark ? const Color(0xFFFFEBAF).withOpacity(0.08) : Colors.white.withOpacity(0.55);
+    final cardCol = isDark ? const Color(0xFF261E0F).withOpacity(0.52) : Colors.white.withOpacity(0.56);
+    final solidModalCol = isDark ? const Color(0xFF17120A) : const Color(0xFFFFFBEB);
     return ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB), brightness: b),
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFFD97706), brightness: b),
       useMaterial3: true,
-      scaffoldBackgroundColor: isDark ? const Color(0xFF040B14) : const Color(0xFFFFFBEB),
+      scaffoldBackgroundColor: isDark ? const Color(0xFF0B0906) : const Color(0xFFF7E6A8),
       cardTheme: CardThemeData(
         color: cardCol,
-        elevation: 14,
-        shadowColor: Colors.black.withOpacity(isDark ? 0.72 : 0.28),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide.none),
+        elevation: 10,
+        shadowColor: (isDark ? Colors.black : const Color(0xFF8C640F)).withOpacity(isDark ? 0.55 : 0.16),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: borderCol, width: 0.5),
+        ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: solidModalCol,
@@ -164,9 +167,9 @@ class HuhiBepApp extends StatelessWidget {
         fillColor: fillCol,
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: borderCol)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: borderCol)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.6)),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: borderCol, width: 0.5)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: borderCol, width: 0.5)),
+        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFFD97706), width: 1.3)),
       ),
     );
   }
@@ -365,7 +368,7 @@ class _LoginPageState extends State<LoginPage> {
                     width: double.infinity,
                     child: FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF2563EB),
+                        backgroundColor: const Color(0xFFD97706),
                         padding: const EdgeInsets.symmetric(vertical: 14),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                       ),
@@ -1194,8 +1197,8 @@ class _HomePageState extends State<HomePage> {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: isDark
-                      ? const [Color(0xFF070B14), Color(0xFF0F172A), Color(0xFF171C2E)]
-                      : const [Color(0xFFFFFBEB), Color(0xFFFEF3C7), Color(0xFFFDE68A)],
+                      ? const [Color(0xFF1A1408), Color(0xFF0F0E13), Color(0xFF06070A)]
+                      : const [Color(0xFFFDF6D8), Color(0xFFF5DF9D), Color(0xFFE4BE63)],
                 ),
               ),
             ),
@@ -1210,7 +1213,7 @@ class _HomePageState extends State<HomePage> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    (isDark ? const Color(0xFF06B6D4) : const Color(0xFFFBBF24)).withOpacity(isDark ? 0.30 : 0.32),
+                    (isDark ? const Color(0xFFFBBF24) : const Color(0xFFFFFFFF)).withOpacity(isDark ? 0.26 : 0.55),
                     Colors.transparent,
                   ],
                 ),
@@ -1227,7 +1230,7 @@ class _HomePageState extends State<HomePage> {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    (isDark ? const Color(0xFF2563EB) : const Color(0xFFF59E0B)).withOpacity(isDark ? 0.38 : 0.22),
+                    (isDark ? const Color(0xFFD97706) : const Color(0xFFF59E0B)).withOpacity(isDark ? 0.24 : 0.26),
                     Colors.transparent,
                   ],
                 ),
@@ -1245,7 +1248,7 @@ class _HomePageState extends State<HomePage> {
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: [
-                      const Color(0xFF10B981).withOpacity(0.20),
+                      const Color(0xFFF59E0B).withOpacity(0.16),
                       Colors.transparent,
                     ],
                   ),
@@ -1398,72 +1401,46 @@ class _HomePageState extends State<HomePage> {
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(999),
-                    color: prog != null ? Colors.transparent : Colors.white.withOpacity(glassAlpha),
+                    color: prog != null ? Colors.transparent : (isDark ? const Color(0xFFFFEBAF).withOpacity(0.08) : Colors.white.withOpacity(glassAlpha)),
+                    border: Border.all(
+                      color: isDark ? const Color(0xFFFDE047).withOpacity(0.24) : Colors.white.withOpacity(0.75),
+                      width: 0.5,
+                    ),
                   ),
                   child: Row(
                     children: items.map((it) {
                       final (icon, label, idx) = it;
                       if (idx == 2) {
-                        final hasPosData = _posCart.isNotEmpty ||
-        _posShippingFee > 0 ||
-        _posDiscount > 0 ||
-        _posOrderNote.isNotEmpty ||
-        _posCustCtrl.text.trim().isNotEmpty ||
-        _posTableName.isNotEmpty ||
-        _editingOrder != null;
-
-    Widget buildResetOrderBtn({double vPad = 4}) {
-      if (!hasPosData) return const SizedBox.shrink();
-      return GestureDetector(
-        onTap: _confirmResetPosOrder,
-        child: Container(
-          padding: EdgeInsets.symmetric(horizontal: 10, vertical: vPad),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF7F1D1D).withOpacity(0.45) : const Color(0xFFFEE2E2),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: isDark ? const Color(0xFFF87171).withOpacity(0.55) : const Color(0xFFFCA5A5)),
-          ),
-          child: Text(
-            '↺ Đơn mới',
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-              color: isDark ? const Color(0xFFFCA5A5) : const Color(0xFFDC2626),
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
                           child: GestureDetector(
                             onTap: () => setState(() => _tabIndex = 2),
                             child: Container(
-                              width: 46,
-                              height: 46,
+                              width: 50,
+                              height: 50,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 gradient: const LinearGradient(
                                   begin: Alignment.topLeft,
                                   end: Alignment.bottomRight,
-                                  colors: [Color(0xFF38BDF8), Color(0xFF2563EB), Color(0xFF1D4ED8)],
+                                  colors: [Color(0xFFFB923C), Color(0xFFD97706)],
                                 ),
+                                border: Border.all(color: Colors.white.withOpacity(0.75), width: 0.5),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: const Color(0xFF2563EB).withOpacity(0.45),
+                                    color: const Color(0xFFD97706).withOpacity(0.45),
                                     blurRadius: 14,
                                     offset: const Offset(0, 4),
                                   ),
                                 ],
                               ),
-                              child: const Icon(Icons.add_rounded, color: Colors.white, size: 25),
+                              child: const Icon(Icons.add_rounded, color: Colors.white, size: 28),
                             ),
                           ),
                         );
                       }
                       final active = _tabIndex == idx;
-                      final fg = active ? Colors.white : (isDark ? const Color(0xFFE2E8F0) : const Color(0xFF1E293B));
+                      final fg = active ? Colors.white : (isDark ? const Color(0xFFFDE68A) : const Color(0xFF3B2808));
                       return Expanded(
                         child: GestureDetector(
                           onTap: () => setState(() => _tabIndex = idx),
@@ -1476,19 +1453,20 @@ class _HomePageState extends State<HomePage> {
                                   ? const LinearGradient(
                                       begin: Alignment.topLeft,
                                       end: Alignment.bottomRight,
-                                      colors: [Color(0xFF3B82F6), Color(0xFF1D4ED8)],
+                                      colors: [Color(0xFFFBBF24), Color(0xFFD97706)],
                                     )
                                   : null,
+                              border: active ? Border.all(color: Colors.white.withOpacity(0.65), width: 0.5) : null,
                               boxShadow: active
-                                  ? [BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.40), blurRadius: 12, offset: const Offset(0, 4))]
+                                  ? [BoxShadow(color: const Color(0xFFF59E0B).withOpacity(0.42), blurRadius: 12, offset: const Offset(0, 4))]
                                   : null,
                             ),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(icon, size: 19, color: fg),
-                                const SizedBox(height: 2),
-                                Text(label, style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: fg)),
+                                Icon(icon, size: 18, color: fg),
+                                const SizedBox(height: 1),
+                                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 9.0, fontWeight: FontWeight.w700, color: fg)),
                               ],
                             ),
                           ),
@@ -1688,8 +1666,8 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
                 TabBar(
-                  labelColor: const Color(0xFF2563EB),
-                  indicatorColor: const Color(0xFF2563EB),
+                  labelColor: const Color(0xFFD97706),
+                  indicatorColor: const Color(0xFFD97706),
                   tabs: [
                     Tab(text: 'Đơn (${_orders.length})'),
                     Tab(text: 'Chuyển khoản (${_allBankEvents.length})'),
@@ -1975,7 +1953,7 @@ class _HomePageState extends State<HomePage> {
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(999),
-                            color: selected ? const Color(0xFF2563EB) : Colors.transparent,
+                            color: selected ? const Color(0xFFD97706) : Colors.transparent,
                           ),
                           child: Text(
                             '$yr',
@@ -2053,9 +2031,9 @@ class _HomePageState extends State<HomePage> {
                                         alignment: Alignment.center,
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,
-                                          color: isEndpoint ? const Color(0xFF2563EB) : Colors.transparent,
+                                          color: isEndpoint ? const Color(0xFFD97706) : Colors.transparent,
                                           border: !isEndpoint && isToday
-                                              ? Border.all(color: const Color(0xFF2563EB), width: 1.4)
+                                              ? Border.all(color: const Color(0xFFD97706), width: 1.4)
                                               : null,
                                         ),
                                         child: Text(
@@ -2082,7 +2060,7 @@ class _HomePageState extends State<HomePage> {
                   height: 48,
                   child: FilledButton(
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF2563EB),
+                      backgroundColor: const Color(0xFFD97706),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                     ),
                     onPressed: () {
@@ -2128,7 +2106,7 @@ class _HomePageState extends State<HomePage> {
                   ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 6),
                     title: Text(opt.$2, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500)),
-                    trailing: opt.$1 == value ? const Icon(Icons.check, color: Color(0xFF2563EB)) : null,
+                    trailing: opt.$1 == value ? const Icon(Icons.check, color: Color(0xFFD97706)) : null,
                     onTap: () {
                       Navigator.pop(context);
                       onChanged(opt.$1);
@@ -2142,9 +2120,9 @@ class _HomePageState extends State<HomePage> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
         decoration: BoxDecoration(
-          color: isActive ? const Color(0xFF2563EB) : (isDark ? const Color(0xFF1E293B) : Colors.white),
+          color: isActive ? const Color(0xFFD97706) : (isDark ? const Color(0xFF1E293B) : Colors.white),
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: isActive ? const Color(0xFF2563EB) : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0))),
+          border: Border.all(color: isActive ? const Color(0xFFD97706) : (isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0))),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -2273,7 +2251,7 @@ class _HomePageState extends State<HomePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Doanh thu (${valid.length} đơn hợp lệ)', style: TextStyle(fontSize: 12, color: isDark ? Colors.white60 : Colors.black54, fontWeight: FontWeight.w700)),
-                Text(fmtVnd(revSum), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFF2563EB))),
+                Text(fmtVnd(revSum), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Color(0xFFD97706))),
                 const Divider(),
                 Row(
                   children: [
@@ -2402,7 +2380,7 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 6),
               Container(
                 padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(10)),
+                decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(10)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -2441,7 +2419,7 @@ class _HomePageState extends State<HomePage> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text('Tổng cộng:', style: TextStyle(fontWeight: FontWeight.w700)),
-                Text(fmtVnd(o['totalAmount'] ?? 0), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Color(0xFF2563EB))),
+                Text(fmtVnd(o['totalAmount'] ?? 0), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Color(0xFFD97706))),
               ],
             ),
             if (shipFee > 0 || disc > 0)
@@ -2514,7 +2492,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 if (!isPaid && status != 'cancelled')
                   FilledButton(
-                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD97706)),
                     onPressed: () {
                       _playMoneyReceived((o['totalAmount'] as num? ?? 0).toInt());
                       FirebaseFirestore.instance.collection('orders').doc(o['id']).update({'paymentStatus': 'paid'});
@@ -2605,7 +2583,7 @@ class _HomePageState extends State<HomePage> {
               const Text('MB Bank · 9917653391', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
               const Text('HO KINH DOANH HUHI', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
               const SizedBox(height: 2),
-              Text('${fmtVnd(total)} · ND: HUHI $code', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: Color(0xFF2563EB))),
+              Text('${fmtVnd(total)} · ND: HUHI $code', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: Color(0xFFD97706))),
             ],
           ),
         ),
@@ -2855,7 +2833,7 @@ class _HomePageState extends State<HomePage> {
                                 constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                                 icon: _posAiBusy
                                     ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                                    : const Icon(Icons.send_rounded, size: 19, color: Color(0xFF2563EB)),
+                                    : const Icon(Icons.send_rounded, size: 19, color: Color(0xFFD97706)),
                                 onPressed: _posAiBusy ? null : () => _handlePosSmartSend(cmdMatch),
                               ),
                               IconButton(
@@ -2932,7 +2910,7 @@ class _HomePageState extends State<HomePage> {
             SizedBox(
               width: double.infinity,
               child: FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD97706)),
                 onPressed: () => _applyPosCommand(cmdMatch),
                 child: Text('✓ Áp dụng: ${cmdMatch.label}'),
               ),
@@ -3272,9 +3250,9 @@ class _HomePageState extends State<HomePage> {
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
                                     decoration: BoxDecoration(
-                                      color: isDark ? const Color(0xFF1E3A5F) : const Color(0xFFEFF6FF),
+                                      color: isDark ? const Color(0xFF451A03) : const Color(0xFFFEF3C7),
                                       borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(color: isDark ? const Color(0xFF3B82F6).withOpacity(0.4) : const Color(0xFFBFDBFE)),
+                                      border: Border.all(color: isDark ? const Color(0xFFF59E0B).withOpacity(0.4) : const Color(0xFFFDE68A)),
                                     ),
                                     child: Row(
                                       mainAxisSize: MainAxisSize.min,
@@ -3291,7 +3269,7 @@ class _HomePageState extends State<HomePage> {
                                               '👤 ${_posCustCtrl.text.trim()}',
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFF2563EB)),
+                                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: Color(0xFFD97706)),
                                             ),
                                           ),
                                         ),
@@ -3312,7 +3290,7 @@ class _HomePageState extends State<HomePage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const Text('Tổng cộng', style: TextStyle(fontSize: 11, color: Colors.grey)),
-                                  Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: Color(0xFF2563EB))),
+                                  Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 17, color: Color(0xFFD97706))),
                                 ],
                               ),
                               const SizedBox(width: 10),
@@ -3320,7 +3298,7 @@ class _HomePageState extends State<HomePage> {
                                 child: SizedBox(
                                   height: (isWide || kbOpen) ? 38 : 42,
                                   child: FilledButton(
-                                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+                                    style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD97706)),
                                     onPressed: _posCart.isEmpty ? null : () => _submitPosOrder(total),
                                     child: Text(_editingOrder != null ? 'Lưu đơn' : 'Tạo đơn', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5)),
                                   ),
@@ -3518,7 +3496,7 @@ class _HomePageState extends State<HomePage> {
             label: const Text('Ghi chú', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFD97706))),
           ),
           FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD97706)),
             onPressed: () => Navigator.pop(ctx, 'customer'),
             icon: const Icon(Icons.person_outline_rounded, size: 18),
             label: const Text('Tên khách', style: TextStyle(fontWeight: FontWeight.w800)),
@@ -3959,7 +3937,7 @@ class _HomePageState extends State<HomePage> {
               ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 6),
                 title: Text(o.$2, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500)),
-                trailing: _revPeriod == o.$1 ? const Icon(Icons.check, color: Color(0xFF2563EB)) : null,
+                trailing: _revPeriod == o.$1 ? const Icon(Icons.check, color: Color(0xFFD97706)) : null,
                 onTap: () async {
                   Navigator.pop(context);
                   if (o.$1 == 'custom') {
@@ -4014,7 +3992,7 @@ class _HomePageState extends State<HomePage> {
                     child: ChoiceChip(
                       label: Text(p.$2, style: TextStyle(fontWeight: FontWeight.w600, color: _revPeriod == p.$1 ? Colors.white : null)),
                       selected: _revPeriod == p.$1,
-                      selectedColor: const Color(0xFF2563EB),
+                      selectedColor: const Color(0xFFD97706),
                       onSelected: (_) async {
                         setState(() => _revPeriod = p.$1);
                         await _loadRangeOrders(p.$1, forRev: true);
@@ -4031,7 +4009,7 @@ class _HomePageState extends State<HomePage> {
                     ],
                   ),
                   selected: isOtherActive,
-                  selectedColor: const Color(0xFF2563EB),
+                  selectedColor: const Color(0xFFD97706),
                   onSelected: (_) => _openPeriodPickerSheet(),
                 ),
               ],
@@ -4110,7 +4088,7 @@ class _HomePageState extends State<HomePage> {
                                             gradient: const LinearGradient(
                                               begin: Alignment.topCenter,
                                               end: Alignment.bottomCenter,
-                                              colors: [Color(0xFFBFDBFE), Color(0xFF60A5FA)],
+                                              colors: [Color(0xFFFBBF24), Color(0xFFD97706)],
                                             ),
                                           ),
                                         ),
@@ -4146,7 +4124,7 @@ class _HomePageState extends State<HomePage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFF2563EB), shape: BoxShape.circle)),
+                      Container(width: 8, height: 8, decoration: const BoxDecoration(color: Color(0xFFD97706), shape: BoxShape.circle)),
                       const SizedBox(width: 6),
                       const Text('Doanh thu', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
                     ],
@@ -4329,7 +4307,7 @@ class _HomePageState extends State<HomePage> {
                           child: ChoiceChip(
                             label: Text(p.$2, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: period == p.$1 ? Colors.white : null)),
                             selected: period == p.$1,
-                            selectedColor: const Color(0xFF2563EB),
+                            selectedColor: const Color(0xFFD97706),
                             onSelected: (_) => selectPeriod(p.$1),
                           ),
                         ),
@@ -4655,7 +4633,7 @@ class _HomePageState extends State<HomePage> {
                                             ),
                                             Container(
                                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                              decoration: BoxDecoration(color: const Color(0xFFEFF6FF), borderRadius: BorderRadius.circular(999)),
+                                              decoration: BoxDecoration(color: const Color(0xFFFEF3C7), borderRadius: BorderRadius.circular(999)),
                                               child: Text('${entry.value.options.length} món · Tối đa ${entry.value.maxSelect}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF1D4ED8))),
                                             ),
                                           ],
@@ -5382,7 +5360,7 @@ class _HomePageState extends State<HomePage> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               const Text('🫧 Độ đục Liquid Glass thanh công cụ', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                              Text('${(alpha * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF2563EB))),
+                              Text('${(alpha * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
                             ],
                           ),
                           Slider(
@@ -5411,7 +5389,7 @@ class _HomePageState extends State<HomePage> {
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               const Text('🪟 Độ đục Popup & Bảng chọn', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
-                              Text('${(pAlpha * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF2563EB))),
+                              Text('${(pAlpha * 100).round()}%', style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
                             ],
                           ),
                           Slider(
@@ -5487,7 +5465,7 @@ class _HomePageState extends State<HomePage> {
           Card(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             child: ListTile(
-              leading: const Icon(Icons.auto_awesome_rounded, color: Color(0xFF2563EB)),
+              leading: const Icon(Icons.auto_awesome_rounded, color: Color(0xFFD97706)),
               title: const Text('AI phân loại Tên khách / Ghi chú', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
               subtitle: Text(
                 _geminiApiKey.isEmpty ? 'Chưa gắn Gemini API Key (đang dùng lọc thông minh trên máy)' : 'Đã gắn Gemini API Key',
@@ -5547,9 +5525,9 @@ class _HomePageState extends State<HomePage> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
+                      color: const Color(0xFFFEF3C7),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFF3B82F6)),
+                      border: Border.all(color: const Color(0xFFF59E0B)),
                     ),
                     child: Row(
                       children: [
@@ -5564,7 +5542,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                         IconButton(
                           tooltip: 'Xem / In QR Online',
-                          icon: const Icon(Icons.qr_code_2_rounded, color: Color(0xFF2563EB)),
+                          icon: const Icon(Icons.qr_code_2_rounded, color: Color(0xFFD97706)),
                           onPressed: _showOnlineQrDialog,
                         ),
                       ],
@@ -5584,7 +5562,7 @@ class _HomePageState extends State<HomePage> {
                           children: [
                             IconButton(
                               tooltip: 'Xem / In QR',
-                              icon: const Icon(Icons.qr_code_2_rounded, color: Color(0xFF2563EB)),
+                              icon: const Icon(Icons.qr_code_2_rounded, color: Color(0xFFD97706)),
                               onPressed: () => _showTableQrDialog(t),
                             ),
                             IconButton(
@@ -5607,7 +5585,7 @@ class _HomePageState extends State<HomePage> {
           Card(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             child: ListTile(
-              leading: const Icon(Icons.auto_awesome_rounded, color: Color(0xFF2563EB)),
+              leading: const Icon(Icons.auto_awesome_rounded, color: Color(0xFFD97706)),
               title: const Text('AI phân loại Tên khách / Ghi chú', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
               subtitle: Text(
                 _geminiApiKey.isEmpty ? 'Chưa gắn Gemini API Key (đang dùng lọc thông minh trên máy)' : 'Đã gắn Gemini API Key',
@@ -5749,14 +5727,14 @@ class _HomePageState extends State<HomePage> {
           children: [
             const Text('HUHI BẾP · ĐẶT MÓN ONLINE', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.grey)),
             const SizedBox(height: 4),
-            const Text('🌐 ORDER ONLINE', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFF2563EB))),
+            const Text('🌐 ORDER ONLINE', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Color(0xFFD97706))),
             const SizedBox(height: 12),
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFF2563EB), width: 2),
+                border: Border.all(color: const Color(0xFFD97706), width: 2),
               ),
               child: Image.network(qrUrl, width: 220, height: 220),
             ),
@@ -6032,7 +6010,7 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text('Tổng cộng', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16.5)),
-                      Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: Color(0xFF2563EB))),
+                      Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: Color(0xFFD97706))),
                     ],
                   ),
                   const SizedBox(height: 16),
@@ -6063,13 +6041,13 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
                               Text('Cửa hàng Hủ Hỉ', style: TextStyle(fontSize: 11.5, color: subColor)),
                               const Text('HO KINH DOANH HUHI', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 13)),
                               const Text('MB · 9917653391', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                              Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: Color(0xFF2563EB))),
+                              Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15.5, color: Color(0xFFD97706))),
                               const SizedBox(height: 8),
                               if (isPaid)
                                 const Text('✓ Đã nhận đủ tiền', style: TextStyle(color: Color(0xFF16A34A), fontWeight: FontWeight.bold))
                               else
                                 FilledButton.icon(
-                                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF2563EB)),
+                                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD97706)),
                                   onPressed: () async {
                                     widget.onPlayMoney(total);
                                     await FirebaseFirestore.instance.collection('orders').doc(o['id']).update({'paymentStatus': 'paid'});
