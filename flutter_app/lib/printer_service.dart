@@ -69,6 +69,7 @@ class ReceiptTemplate {
   bool showNoteAndMods;
   bool showPaymentStatus;
   bool showPrices;
+  bool showQr;
   String fontScale; // 'sm' | 'md' | 'lg'
   String codeScale; // 'sm' | 'md' | 'lg' | 'xl'
   String lineSpacing; // 'tight' | 'normal' | 'loose'
@@ -83,6 +84,7 @@ class ReceiptTemplate {
     this.showNoteAndMods = true,
     this.showPaymentStatus = true,
     this.showPrices = true,
+    this.showQr = true,
     this.fontScale = 'md',
     this.codeScale = 'md',
     this.lineSpacing = 'tight',
@@ -98,6 +100,7 @@ class ReceiptTemplate {
         'showNoteAndMods': showNoteAndMods,
         'showPaymentStatus': showPaymentStatus,
         'showPrices': showPrices,
+        'showQr': showQr,
         'fontScale': fontScale,
         'codeScale': codeScale,
         'lineSpacing': lineSpacing,
@@ -113,6 +116,7 @@ class ReceiptTemplate {
         showNoteAndMods: j['showNoteAndMods'] != false,
         showPaymentStatus: j['showPaymentStatus'] != false,
         showPrices: j['showPrices'] != null ? j['showPrices'] == true : defaultPrices,
+        showQr: j['showQr'] != null ? j['showQr'] == true : defaultPrices,
         fontScale: j['fontScale']?.toString() ?? 'md',
         codeScale: j['codeScale']?.toString() ?? 'md',
         lineSpacing: j['lineSpacing']?.toString() ?? 'tight',
@@ -133,7 +137,9 @@ class HuhiPrinterService {
     headerTitle: 'BẢN GIAO CHO KHÁCH HÀNG',
     shopName: 'HUHI · ĐẬU HỦ & ĐỒ UỐNG',
     footerText: 'Vui lòng kiểm tra hoá đơn trên ứng dụng.',
-    showPrices: false,
+    showPrices: true,
+    showPaymentStatus: true,
+    showQr: false,
     codeScale: 'xl',
   );
 
@@ -187,7 +193,7 @@ class HuhiPrinterService {
     final tgRaw = sp.getString(_kTplGrabKey);
     if (tgRaw != null && tgRaw.isNotEmpty) {
       try {
-        templateGrab = ReceiptTemplate.fromJson(Map<String, dynamic>.from(jsonDecode(tgRaw) as Map), defaultPrices: false);
+        templateGrab = ReceiptTemplate.fromJson(Map<String, dynamic>.from(jsonDecode(tgRaw) as Map), defaultPrices: true);
       } catch (_) {}
     }
   }
@@ -451,7 +457,9 @@ class HuhiPrinterService {
       FontWeight weight = FontWeight.w500,
       TextAlign align = TextAlign.left,
       double? bottomGap,
+      double leftIndent = 0,
     }) {
+      final availW = (maxW - leftIndent).clamp(40.0, maxW);
       final tp = TextPainter(
         text: TextSpan(
           text: text,
@@ -459,8 +467,8 @@ class HuhiPrinterService {
         ),
         textDirection: ui.TextDirection.ltr,
         textAlign: align,
-      )..layout(maxWidth: maxW);
-      double dx = pad;
+      )..layout(maxWidth: availW);
+      double dx = pad + leftIndent;
       if (align == TextAlign.center) dx = pad + (maxW - tp.width) / 2;
       if (align == TextAlign.right) dx = widthPx - pad - tp.width;
       tp.paint(canvas, Offset(dx, y));
@@ -543,14 +551,14 @@ class HuhiPrinterService {
       if (tpl.showNoteAndMods) {
         final iNote = (it['note'] ?? '').toString().trim();
         if (iNote.isNotEmpty) {
-          drawTextC('  ($iNote)', size: fs(isSmall ? 17 : 20), weight: FontWeight.w600, bottomGap: gapBase);
+          drawTextC('($iNote)', size: fs(isSmall ? 17 : 20), weight: FontWeight.w600, bottomGap: gapBase, leftIndent: 26);
         }
         final mods = (it['modifiers'] as List? ?? []);
         for (final m in mods) {
           final mName = (m['name'] ?? '').toString();
           final mQty = (m['qty'] as num?)?.toInt() ?? 1;
           if (mName.isEmpty) continue;
-          drawTextC('  • ${mQty > 1 ? '${mQty}x ' : ''}$mName', size: fs(isSmall ? 17 : 20), weight: FontWeight.w500, bottomGap: gapBase);
+          drawTextC('• ${mQty > 1 ? '${mQty}x ' : ''}$mName', size: fs(isSmall ? 17 : 20), weight: FontWeight.w500, bottomGap: gapBase, leftIndent: 26);
         }
       }
       y += gapBase;
@@ -588,16 +596,51 @@ class HuhiPrinterService {
     }
     if (tpl.footerText.trim().isNotEmpty) {
       final prefix = (tpl.showCustomer && custNoPhone.isNotEmpty && isGrab) ? 'Ghi chú cho $custNoPhone: ' : '';
-      drawTextC('$prefix${tpl.footerText.trim()}', size: fs(isSmall ? 15 : 18), weight: FontWeight.w600, bottomGap: tpl.lineSpacing == 'tight' ? 8 : 16);
-    } else {
-      y += (tpl.lineSpacing == 'tight' ? 6 : 14);
+      drawTextC('$prefix${tpl.footerText.trim()}', size: fs(isSmall ? 15 : 18), weight: FontWeight.w600, bottomGap: gapBase);
     }
+    if (tpl.showQr && !isGrab && total > 0) {
+      final qrImg = await _fetchVietQrImage(total, code);
+      if (qrImg != null) {
+        final qrSize = isSmall ? 220.0 : 280.0;
+        final dx = (widthPx - qrSize) / 2;
+        canvas.drawImageRect(
+          qrImg,
+          Rect.fromLTWH(0, 0, qrImg.width.toDouble(), qrImg.height.toDouble()),
+          Rect.fromLTWH(dx, y + 4, qrSize, qrSize),
+          Paint(),
+        );
+        y += qrSize + 8;
+        drawTextC('MB Bank · 9917653391 · HUHI', size: fs(isSmall ? 15 : 18), weight: FontWeight.w700, align: TextAlign.center, bottomGap: 6);
+      }
+    }
+    y += (tpl.lineSpacing == 'tight' ? 8 : 16);
 
     final heightPx = y.ceil().clamp(64, 3800);
     final pic = rec.endRecording();
     final img = await pic.toImage(widthPx, heightPx);
     final bd = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
     return (bd!.buffer.asUint8List(), widthPx, heightPx);
+  }
+
+  Future<ui.Image?> _fetchVietQrImage(int amount, String code) async {
+    try {
+      final uri = Uri.parse(
+        'https://img.vietqr.io/image/MB-9917653391-compact2.png?amount=$amount&addInfo=${Uri.encodeComponent(code)}&accountName=HO%20KINH%20DOANH%20HUHI',
+      );
+      final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+      final req = await client.getUrl(uri);
+      final resp = await req.close().timeout(const Duration(seconds: 4));
+      if (resp.statusCode != 200) return null;
+      final builder = BytesBuilder();
+      await for (final chunk in resp) {
+        builder.add(chunk);
+      }
+      final codec = await ui.instantiateImageCodec(builder.toBytes());
+      final frame = await codec.getNextFrame();
+      return frame.image;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<Uint8List> _renderLabelBitmap(

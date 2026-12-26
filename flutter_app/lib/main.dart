@@ -3113,23 +3113,49 @@ class _HomePageState extends State<HomePage> {
                                   )
                                 else
                                   const Text('2x  Đậu Hủ Bắc Thảo', style: TextStyle(fontWeight: FontWeight.w800)),
-                                if (tpl.showNoteAndMods) const Text('  • Hủ hì chiên (S)'),
+                                if (tpl.showNoteAndMods)
+                                  const Padding(
+                                    padding: EdgeInsets.only(left: 24),
+                                    child: Text('• Hủ hì chiên (S)'),
+                                  ),
                                 const Text('------------------------------', textAlign: TextAlign.center),
-                                if (tpl.showPrices)
+                                if (tpl.showPrices) ...[
                                   const Row(
                                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [Text('TỔNG CỘNG', style: TextStyle(fontWeight: FontWeight.w900)), Text('50.000 đ', style: TextStyle(fontWeight: FontWeight.w900))],
+                                    children: [Text('Giảm giá', style: TextStyle(fontSize: 11)), Text('-12.500 đ', style: TextStyle(fontSize: 11))],
                                   ),
+                                  const Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [Text('TỔNG CỘNG', style: TextStyle(fontWeight: FontWeight.w900)), Text('37.500 đ', style: TextStyle(fontWeight: FontWeight.w900))],
+                                  ),
+                                ],
                                 if (editChannel == 'grab' && shopCtrl.text.trim().isNotEmpty)
                                   Text(shopCtrl.text.trim(), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
                                 if (addrCtrl.text.trim().isNotEmpty)
                                   Text(addrCtrl.text.trim(), style: const TextStyle(fontSize: 11)),
                                 if (tpl.showOrderMeta)
                                   const Text('Đã đặt lúc 09:45, 26/12', style: TextStyle(fontSize: 11)),
+                                if (tpl.showPaymentStatus && tpl.showPrices)
+                                  Text(
+                                    editChannel == 'grab' ? 'Nguồn: GrabFood (Đã thanh toán)' : 'Trạng thái: Đã thanh toán',
+                                    style: const TextStyle(fontSize: 11),
+                                  ),
                                 if (footerCtrl.text.trim().isNotEmpty)
                                   Text(
                                     '${editChannel == 'grab' && tpl.showCustomer ? 'Ghi chú cho Đức Duy: ' : ''}${footerCtrl.text.trim()}',
                                     style: const TextStyle(fontSize: 11),
+                                  ),
+                                if (editChannel != 'grab' && tpl.showQr)
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 6),
+                                    child: Center(
+                                      child: Column(
+                                        children: [
+                                          Icon(Icons.qr_code_2_rounded, size: 54, color: Colors.black87),
+                                          Text('MB Bank · 9917653391', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                               ],
                             ),
@@ -3220,6 +3246,13 @@ class _HomePageState extends State<HomePage> {
                           value: tpl.showPrices,
                           onChanged: (v) => setS(() => tpl.showPrices = v),
                         ),
+                        if (editChannel != 'grab')
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('In mã QR thanh toán VietQR'),
+                            value: tpl.showQr,
+                            onChanged: (v) => setS(() => tpl.showQr = v),
+                          ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('Hiện trạng thái thanh toán'),
