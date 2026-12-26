@@ -6900,6 +6900,35 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
                       child: Text('#${o['tableName']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFFF59E0B))),
                     ),
                   Text('#$code · ${o['customerName'] ?? 'Khách lẻ'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                  Builder(
+                    builder: (_) {
+                      final custRaw = (o['customerName'] ?? '').toString();
+                      final m = RegExp(r'\((\d{8,15})\)').firstMatch(custRaw);
+                      final phoneStr = ((o['phone'] ?? '').toString().trim().isNotEmpty)
+                          ? o['phone'].toString().trim()
+                          : (m?.group(1) ?? '');
+                      if (phoneStr.isEmpty) return const SizedBox.shrink();
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => launchUrl(Uri.parse('tel:$phoneStr')),
+                          onLongPress: () {
+                            Clipboard.setData(ClipboardData(text: phoneStr));
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã sao chép SĐT: $phoneStr')));
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF0D9488).withOpacity(0.12),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text('📞 $phoneStr (chạm gọi · giữ copy)', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Color(0xFF0D9488))),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                   if ((o['dayKey'] ?? '').toString().isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
@@ -6916,6 +6945,33 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
                     Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text('📝 ${o['note']}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFFD97706))),
+                    ),
+                  if ((o['address'] ?? '').toString().trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: () => launchUrl(
+                          Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(o['address'].toString().trim())}'),
+                          mode: LaunchMode.externalApplication,
+                        ),
+                        onLongPress: () {
+                          final addr = o['address'].toString().trim();
+                          Clipboard.setData(ClipboardData(text: addr));
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Đã sao chép địa chỉ: $addr')));
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF59E0B).withOpacity(0.14),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '📍 ${o['address'].toString().trim()} (chạm mở Map · giữ copy)',
+                            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFFB45309)),
+                          ),
+                        ),
+                      ),
                     ),
                   const Divider(height: 22),
                   for (final it in items)
