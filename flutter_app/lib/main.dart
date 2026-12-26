@@ -556,12 +556,13 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    _loadNotifPrefs();
     _initTts();
-    _listenFirestore();
     _startAndroidKeepAlive();
     _initPushNotifications();
     _initDeepLinkHandler();
+    _loadNotifPrefs().then((_) {
+      if (mounted) _listenFirestore();
+    });
   }
 
   Future<void> _loadNotifPrefs() async {
@@ -845,22 +846,34 @@ class _HomePageState extends State<HomePage> {
       if (_bankNotifOn) _playMoneyReceived(paidAmount);
     }
     if (grabAutoPrintQueue.isNotEmpty) {
-      SharedPreferences.getInstance().then((sp) {
-        final keep = _printedGrabIds.length > 200
-            ? _printedGrabIds.skip(_printedGrabIds.length - 200).toList()
-            : _printedGrabIds.toList();
-        sp.setStringList('huhi_printed_grab_ids', keep);
-      });
+      _enqueueGrabAutoPrint(grabAutoPrintQueue);
+    }
+  }
+
+  Future<void> _grabPrintChain = Future.value();
+  void _enqueueGrabAutoPrint(List<Map<String, dynamic>> queue) {
+    _grabPrintChain = _grabPrintChain.then((_) async {
       final pSvc = HuhiPrinterService.instance;
-      for (final gOrd in grabAutoPrintQueue) {
+      if (!pSvc.bill.autoPrintGrab && !pSvc.label.autoPrintGrab) return;
+      final sp = await SharedPreferences.getInstance();
+      final saved = (sp.getStringList('huhi_printed_grab_ids') ?? const <String>[]).toSet();
+      _printedGrabIds.addAll(saved);
+      for (final gOrd in queue) {
+        final gid = (gOrd['id'] ?? '').toString();
+        if (gid.isEmpty) continue;
+        if (saved.contains(gid)) continue;
+        saved.add(gid);
+        _printedGrabIds.add(gid);
+        final keep = saved.length > 200 ? saved.skip(saved.length - 200).toList() : saved.toList();
+        await sp.setStringList('huhi_printed_grab_ids', keep);
         if (pSvc.bill.isConfigured && pSvc.bill.autoPrintGrab) {
-          _printOrderBill(gOrd, silentOk: true);
+          await _printOrderBill(gOrd, silentOk: true);
         }
         if (pSvc.label.isConfigured && pSvc.label.autoPrintGrab) {
-          _printOrderLabels(gOrd, silentOk: true);
+          await _printOrderLabels(gOrd, silentOk: true);
         }
       }
-    }
+    }).catchError((_) {});
   }
 
   void _listenFirestore() {
