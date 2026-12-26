@@ -2538,6 +2538,17 @@ class _HomePageState extends State<HomePage> {
                 Text(fmtVnd(o['totalAmount'] ?? 0), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Color(0xFFD97706))),
               ],
             ),
+            if ((o['netAmount'] as num? ?? 0).toInt() > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Thực nhận (sau thuế & CK):', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Color(0xFF16A34A))),
+                    Text(fmtVnd((o['netAmount'] as num).toInt()), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900, color: Color(0xFF16A34A))),
+                  ],
+                ),
+              ),
             if (shipFee > 0 || disc > 0)
               Align(
                 alignment: Alignment.centerRight,
@@ -7019,6 +7030,17 @@ class _OrderReceiptPageState extends State<_OrderReceiptPage> {
                       Text(fmtVnd(total), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 20, color: Color(0xFFD97706))),
                     ],
                   ),
+                  if ((o['netAmount'] as num? ?? 0).toInt() > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Thực nhận (sau thuế & CK)', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: Color(0xFF16A34A))),
+                          Text(fmtVnd((o['netAmount'] as num).toInt()), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15, color: Color(0xFF16A34A))),
+                        ],
+                      ),
+                    ),
                   const SizedBox(height: 16),
                   Container(
                     padding: const EdgeInsets.all(14),
