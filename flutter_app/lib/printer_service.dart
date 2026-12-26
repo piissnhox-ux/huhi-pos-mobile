@@ -71,6 +71,7 @@ class ReceiptTemplate {
   bool showPaymentStatus;
   bool showPrices;
   bool showQr;
+  bool showQrSticker;
   bool showCutlery;
   String extraNote;
   String fontScale; // 'sm' | 'md' | 'lg'
@@ -88,6 +89,7 @@ class ReceiptTemplate {
     this.showPaymentStatus = true,
     this.showPrices = true,
     this.showQr = true,
+    this.showQrSticker = true,
     this.showCutlery = true,
     this.extraNote = '',
     this.fontScale = 'md',
@@ -106,6 +108,7 @@ class ReceiptTemplate {
         'showPaymentStatus': showPaymentStatus,
         'showPrices': showPrices,
         'showQr': showQr,
+        'showQrSticker': showQrSticker,
         'showCutlery': showCutlery,
         'extraNote': extraNote,
         'fontScale': fontScale,
@@ -124,6 +127,7 @@ class ReceiptTemplate {
         showPaymentStatus: j['showPaymentStatus'] != false,
         showPrices: j['showPrices'] != null ? j['showPrices'] == true : defaultPrices,
         showQr: j['showQr'] != null ? j['showQr'] == true : defaultPrices,
+        showQrSticker: j['showQrSticker'] != false,
         showCutlery: j['showCutlery'] != false,
         extraNote: j['extraNote']?.toString() ?? (defaultPrices ? '' : '* Đối với những món đã hết, vui lòng xem ghi chú của khách hàng trên ứng dụng'),
         fontScale: j['fontScale']?.toString() ?? 'md',
@@ -664,15 +668,15 @@ class HuhiPrinterService {
     var printedBottomMeme = false;
     if (tpl.showQr && !isGrab && total > 0) {
       final qrImg = await _fetchVietQrImage(total, code);
-      final memeImg = await _loadAssetImage('assets/qr-meme-bw.png');
+      final memeImg = tpl.showQrSticker ? await _loadAssetImage('assets/qr-meme-bw.png') : null;
       if (qrImg != null) {
         y += 2;
         if (memeImg != null) {
-          final memeH = isSmall ? 155.0 : 215.0;
+          final memeH = isSmall ? 155.0 : 220.0;
           final memeW = memeH * (memeImg.width / memeImg.height);
-          final qrSize = isSmall ? 148.0 : 205.0;
+          final qrSize = isSmall ? 150.0 : 220.0;
           final memeX = widthPx - memeW;
-          final qrX = (memeX - qrSize + (isSmall ? 6.0 : 10.0)).clamp(8.0, widthPx - qrSize);
+          final qrX = (memeX - qrSize - 6.0).clamp(8.0, widthPx - qrSize);
           // Compact account + amount header right above QR, shifted up
           final tp1 = TextPainter(
             text: TextSpan(

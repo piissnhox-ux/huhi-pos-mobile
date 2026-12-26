@@ -3337,16 +3337,34 @@ class _HomePageState extends State<HomePage> {
                                     style: const TextStyle(fontSize: 11),
                                   ),
                                 if (editChannel != 'grab' && tpl.showQr)
-                                  const Padding(
-                                    padding: EdgeInsets.only(top: 6),
-                                    child: Center(
-                                      child: Column(
-                                        children: [
-                                          Icon(Icons.qr_code_2_rounded, size: 54, color: Colors.black87),
-                                          Text('MB Bank · 9917653391', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
-                                        ],
-                                      ),
-                                    ),
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: tpl.showQrSticker
+                                        ? Row(
+                                            mainAxisAlignment: MainAxisAlignment.end,
+                                            crossAxisAlignment: CrossAxisAlignment.end,
+                                            children: [
+                                              Column(
+                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                children: const [
+                                                  Text('HO KINH DOANH HUHI', style: TextStyle(fontSize: 9, fontWeight: FontWeight.w800)),
+                                                  Text('MB Bank · 9917653391 · 37.500 đ', style: TextStyle(fontSize: 8.5)),
+                                                  SizedBox(height: 2),
+                                                  Icon(Icons.qr_code_2_rounded, size: 58, color: Colors.black87),
+                                                ],
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Image.asset('assets/qr-meme-bw.png', height: 64),
+                                            ],
+                                          )
+                                        : const Center(
+                                            child: Column(
+                                              children: [
+                                                Icon(Icons.qr_code_2_rounded, size: 54, color: Colors.black87),
+                                                Text('MB Bank · 9917653391', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+                                              ],
+                                            ),
+                                          ),
                                   ),
                               ],
                             ),
@@ -3451,13 +3469,21 @@ class _HomePageState extends State<HomePage> {
                             value: tpl.showCutlery,
                             onChanged: (v) => setS(() => tpl.showCutlery = v),
                           ),
-                        if (editChannel != 'grab')
+                        if (editChannel != 'grab') ...[
                           SwitchListTile(
                             contentPadding: EdgeInsets.zero,
                             title: const Text('In mã QR thanh toán VietQR'),
                             value: tpl.showQr,
                             onChanged: (v) => setS(() => tpl.showQr = v),
                           ),
+                          if (tpl.showQr)
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: const Text('Hiện sticker cạnh mã QR'),
+                              value: tpl.showQrSticker,
+                              onChanged: (v) => setS(() => tpl.showQrSticker = v),
+                            ),
+                        ],
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('Hiện trạng thái thanh toán'),
