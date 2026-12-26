@@ -187,8 +187,12 @@ class HuhiPrinterService {
   String? _connectedBtMac;
   Timer? _btReconnectTimer;
   bool _btReconnecting = false;
+  bool _pausedAutoReconnect = false;
+
+  String? get connectedBtMac => _connectedBtMac;
 
   void startAutoReconnectLoop() {
+    _pausedAutoReconnect = false;
     _btReconnectTimer?.cancel();
     ensureBluetoothConnected();
     _btReconnectTimer = Timer.periodic(const Duration(seconds: 15), (_) {
@@ -196,7 +200,39 @@ class HuhiPrinterService {
     });
   }
 
+  Future<bool> connectBluetooth(String mac) async {
+    final m = mac.trim();
+    if (m.isEmpty) return false;
+    _pausedAutoReconnect = false;
+    if (_btReconnecting) return false;
+    _btReconnecting = true;
+    try {
+      final isConn = await PrintBluetoothThermal.connectionStatus;
+      if (isConn && _connectedBtMac == m) return true;
+      if (isConn) {
+        await PrintBluetoothThermal.disconnect;
+        await Future.delayed(const Duration(milliseconds: 250));
+      }
+      final ok = await PrintBluetoothThermal.connect(macPrinterAddress: m);
+      if (ok) _connectedBtMac = m;
+      return ok;
+    } catch (_) {
+      return false;
+    } finally {
+      _btReconnecting = false;
+    }
+  }
+
+  Future<void> disconnectBluetooth({bool pauseAuto = true}) async {
+    _pausedAutoReconnect = pauseAuto;
+    try {
+      await PrintBluetoothThermal.disconnect;
+    } catch (_) {}
+    _connectedBtMac = null;
+  }
+
   Future<bool> ensureBluetoothConnected({bool force = false}) async {
+    if (_pausedAutoReconnect && !force) return false;
     final target = (bill.enabled && bill.connType == 'bt' && bill.btMac.trim().isNotEmpty)
         ? bill
         : ((label.enabled && label.connType == 'bt' && label.btMac.trim().isNotEmpty) ? label : null);
@@ -299,8 +335,9 @@ class HuhiPrinterService {
     const exclude = [
       'airpods', 'earbuds', 'buds', 'headphone', 'headset', 'speaker',
       'watch', 'mi band', 'amazfit', 'garmin', 'apple pencil', 'keyboard',
-      'mouse', 'trackpad', 'soundbar', 'car ', 'tesla', 'toyota', 'honda',
+      'mouse', 'trackpad', 'soundbar', 'car ', 'byd', 'tesla', 'toyota', 'honda',
       'jbl', 'marshall', 'bose', 'sony wh', 'sony wf', 'galaxy buds', 'tv',
+      'iphone', 'ipad', 'macbook', 'airtag', 'xiaomi', 'samsung',
     ];
     if (exclude.any((k) => n.contains(k))) return false;
     const printerHints = [

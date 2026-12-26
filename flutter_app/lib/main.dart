@@ -2980,11 +2980,27 @@ class _HomePageState extends State<HomePage> {
                         Row(
                           children: [
                             Expanded(
-                              child: Text(
-                                prof.btMac.isNotEmpty
-                                    ? 'Đã chọn: ${prof.btName.isNotEmpty ? prof.btName : prof.btMac}'
-                                    : 'Chưa chọn thiết bị Bluetooth',
-                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    prof.btMac.isNotEmpty
+                                        ? 'Đã chọn: ${prof.btName.isNotEmpty ? prof.btName : prof.btMac}'
+                                        : 'Chưa chọn thiết bị Bluetooth',
+                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                                  ),
+                                  if (prof.btMac.isNotEmpty)
+                                    Text(
+                                      svc.connectedBtMac == prof.btMac
+                                          ? '🟢 Đã kết nối (tự nối lại khi lại gần)'
+                                          : '⚪ Chưa kết nối',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: svc.connectedBtMac == prof.btMac ? const Color(0xFF16A34A) : Colors.black54,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                             FilledButton.tonalIcon(
@@ -2995,14 +3011,9 @@ class _HomePageState extends State<HomePage> {
                                   ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text(err), backgroundColor: Colors.red));
                                   return;
                                 }
-                                if (devs.isEmpty) {
-                                  ScaffoldMessenger.of(ctx).showSnackBar(
-                                    const SnackBar(content: Text('Chưa có máy in nào ghép đôi Bluetooth trong Cài đặt máy.')),
-                                  );
-                                  return;
-                                }
                                 final printerDevs = devs.where((d) => HuhiPrinterService.isLikelyPrinterName(d.name)).toList();
-                                bool onlyPrinters = printerDevs.isNotEmpty;
+                                bool onlyPrinters = true;
+                                String? connectingMac;
                                 showDialog(
                                   context: ctx,
                                   builder: (dCtx) => StatefulBuilder(
@@ -3016,58 +3027,81 @@ class _HomePageState extends State<HomePage> {
                                             mainAxisSize: MainAxisSize.min,
                                             crossAxisAlignment: CrossAxisAlignment.start,
                                             children: [
-                                              if (printerDevs.isNotEmpty && devs.length > printerDevs.length)
-                                                Padding(
-                                                  padding: const EdgeInsets.only(bottom: 8),
-                                                  child: Wrap(
-                                                    spacing: 6,
-                                                    children: [
-                                                      ChoiceChip(
-                                                        label: Text('Máy in (${printerDevs.length})'),
-                                                        selected: onlyPrinters,
-                                                        onSelected: (_) => setDlg(() => onlyPrinters = true),
-                                                      ),
-                                                      ChoiceChip(
-                                                        label: Text('Tất cả (${devs.length})'),
-                                                        selected: !onlyPrinters,
-                                                        onSelected: (_) => setDlg(() => onlyPrinters = false),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                )
-                                              else if (printerDevs.isEmpty)
-                                                const Padding(
-                                                  padding: EdgeInsets.only(bottom: 6),
-                                                  child: Text(
-                                                    'Không nhận diện được tên máy in — đang hiện tất cả thiết bị:',
-                                                    style: TextStyle(fontSize: 12, color: Colors.black54),
-                                                  ),
-                                                ),
-                                              Flexible(
-                                                child: ListView.builder(
-                                                  shrinkWrap: true,
-                                                  itemCount: shown.length,
-                                                  itemBuilder: (_, idx) {
-                                                    final d = shown[idx];
-                                                    final isPr = HuhiPrinterService.isLikelyPrinterName(d.name);
-                                                    return ListTile(
-                                                      leading: Icon(
-                                                        isPr ? Icons.print : Icons.bluetooth,
-                                                        color: isPr ? const Color(0xFF16A34A) : null,
-                                                      ),
-                                                      title: Text(d.name.isNotEmpty ? d.name : 'Thiết bị Bluetooth'),
-                                                      subtitle: Text(d.macAdress),
-                                                      onTap: () {
-                                                        setS(() {
-                                                          prof.btMac = d.macAdress;
-                                                          prof.btName = d.name.isNotEmpty ? d.name : d.macAdress;
-                                                        });
-                                                        Navigator.pop(dCtx);
-                                                      },
-                                                    );
-                                                  },
+                                              Padding(
+                                                padding: const EdgeInsets.only(bottom: 8),
+                                                child: Wrap(
+                                                  spacing: 6,
+                                                  children: [
+                                                    ChoiceChip(
+                                                      label: Text('Máy in (${printerDevs.length})'),
+                                                      selected: onlyPrinters,
+                                                      onSelected: (_) => setDlg(() => onlyPrinters = true),
+                                                    ),
+                                                    ChoiceChip(
+                                                      label: Text('Tất cả (${devs.length})'),
+                                                      selected: !onlyPrinters,
+                                                      onSelected: (_) => setDlg(() => onlyPrinters = false),
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
+                                              if (shown.isEmpty)
+                                                Padding(
+                                                  padding: const EdgeInsets.symmetric(vertical: 12),
+                                                  child: Text(
+                                                    onlyPrinters
+                                                        ? 'Không thấy máy in nào quanh đây (kiểm tra máy in đã bật / ghép đôi chưa, hoặc bấm "Tất cả" để tìm tên lạ).'
+                                                        : 'Không tìm thấy thiết bị Bluetooth nào.',
+                                                    style: const TextStyle(fontSize: 12.5, color: Colors.black54),
+                                                  ),
+                                                )
+                                              else
+                                                Flexible(
+                                                  child: ListView.builder(
+                                                    shrinkWrap: true,
+                                                    itemCount: shown.length,
+                                                    itemBuilder: (_, idx) {
+                                                      final d = shown[idx];
+                                                      final isPr = HuhiPrinterService.isLikelyPrinterName(d.name);
+                                                      final isBusy = connectingMac == d.macAdress;
+                                                      return ListTile(
+                                                        leading: isBusy
+                                                            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                                                            : Icon(
+                                                                isPr ? Icons.print : Icons.bluetooth,
+                                                                color: isPr ? const Color(0xFF16A34A) : null,
+                                                              ),
+                                                        title: Text(d.name.isNotEmpty ? d.name : 'Thiết bị Bluetooth'),
+                                                        subtitle: Text(d.macAdress),
+                                                        onTap: connectingMac != null
+                                                            ? null
+                                                            : () async {
+                                                                setDlg(() => connectingMac = d.macAdress);
+                                                                final ok = await svc.connectBluetooth(d.macAdress);
+                                                                if (!dCtx.mounted) return;
+                                                                if (ok) {
+                                                                  setS(() {
+                                                                    prof.btMac = d.macAdress;
+                                                                    prof.btName = d.name.isNotEmpty ? d.name : d.macAdress;
+                                                                  });
+                                                                  await svc.save();
+                                                                  if (dCtx.mounted) Navigator.pop(dCtx);
+                                                                } else {
+                                                                  setDlg(() => connectingMac = null);
+                                                                  if (ctx.mounted) {
+                                                                    ScaffoldMessenger.of(ctx).showSnackBar(
+                                                                      const SnackBar(
+                                                                        content: Text('Không kết nối được thiết bị này (không phải máy in hoặc đang tắt).'),
+                                                                        backgroundColor: Colors.red,
+                                                                      ),
+                                                                    );
+                                                                  }
+                                                                }
+                                                              },
+                                                      );
+                                                    },
+                                                  ),
+                                                ),
                                             ],
                                           ),
                                         ),
@@ -3081,6 +3115,50 @@ class _HomePageState extends State<HomePage> {
                             ),
                           ],
                         ),
+                        if (prof.btMac.isNotEmpty) ...[
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              if (svc.connectedBtMac != prof.btMac)
+                                OutlinedButton.icon(
+                                  onPressed: () async {
+                                    final ok = await svc.connectBluetooth(prof.btMac);
+                                    if (!ctx.mounted) return;
+                                    setS(() {});
+                                    ScaffoldMessenger.of(ctx).showSnackBar(
+                                      SnackBar(content: Text(ok ? 'Đã kết nối lại máy in!' : 'Chưa kết nối được máy in.')),
+                                    );
+                                  },
+                                  icon: const Icon(Icons.bluetooth_connected, size: 15),
+                                  label: const Text('Kết nối lại', style: TextStyle(fontSize: 12)),
+                                )
+                              else
+                                OutlinedButton.icon(
+                                  onPressed: () async {
+                                    await svc.disconnectBluetooth(pauseAuto: true);
+                                    if (!ctx.mounted) return;
+                                    setS(() {});
+                                  },
+                                  icon: const Icon(Icons.link_off, size: 15),
+                                  label: const Text('Ngắt kết nối', style: TextStyle(fontSize: 12)),
+                                ),
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  await svc.disconnectBluetooth(pauseAuto: true);
+                                  setS(() {
+                                    prof.btMac = '';
+                                    prof.btName = '';
+                                  });
+                                  await svc.save();
+                                },
+                                icon: const Icon(Icons.delete_outline, size: 15, color: Colors.red),
+                                label: const Text('Quên thiết bị', style: TextStyle(fontSize: 12, color: Colors.red)),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                       const SizedBox(height: 10),
                       Text(isLabel ? 'Khổ tem' : 'Khổ giấy', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
