@@ -3000,32 +3000,78 @@ class _HomePageState extends State<HomePage> {
                                   );
                                   return;
                                 }
+                                final printerDevs = devs.where((d) => HuhiPrinterService.isLikelyPrinterName(d.name)).toList();
+                                bool onlyPrinters = printerDevs.isNotEmpty;
                                 showDialog(
                                   context: ctx,
-                                  builder: (dCtx) => AlertDialog(
-                                    title: const Text('Chọn máy in Bluetooth'),
-                                    content: SizedBox(
-                                      width: double.maxFinite,
-                                      child: ListView.builder(
-                                        shrinkWrap: true,
-                                        itemCount: devs.length,
-                                        itemBuilder: (_, idx) {
-                                          final d = devs[idx];
-                                          return ListTile(
-                                            leading: const Icon(Icons.print),
-                                            title: Text(d.name.isNotEmpty ? d.name : 'Thiết bị Bluetooth'),
-                                            subtitle: Text(d.macAdress),
-                                            onTap: () {
-                                              setS(() {
-                                                prof.btMac = d.macAdress;
-                                                prof.btName = d.name.isNotEmpty ? d.name : d.macAdress;
-                                              });
-                                              Navigator.pop(dCtx);
-                                            },
-                                          );
-                                        },
-                                      ),
-                                    ),
+                                  builder: (dCtx) => StatefulBuilder(
+                                    builder: (_, setDlg) {
+                                      final shown = onlyPrinters ? printerDevs : devs;
+                                      return AlertDialog(
+                                        title: const Text('Chọn máy in Bluetooth'),
+                                        content: SizedBox(
+                                          width: double.maxFinite,
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              if (printerDevs.isNotEmpty && devs.length > printerDevs.length)
+                                                Padding(
+                                                  padding: const EdgeInsets.only(bottom: 8),
+                                                  child: Wrap(
+                                                    spacing: 6,
+                                                    children: [
+                                                      ChoiceChip(
+                                                        label: Text('Máy in (${printerDevs.length})'),
+                                                        selected: onlyPrinters,
+                                                        onSelected: (_) => setDlg(() => onlyPrinters = true),
+                                                      ),
+                                                      ChoiceChip(
+                                                        label: Text('Tất cả (${devs.length})'),
+                                                        selected: !onlyPrinters,
+                                                        onSelected: (_) => setDlg(() => onlyPrinters = false),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                )
+                                              else if (printerDevs.isEmpty)
+                                                const Padding(
+                                                  padding: EdgeInsets.only(bottom: 6),
+                                                  child: Text(
+                                                    'Không nhận diện được tên máy in — đang hiện tất cả thiết bị:',
+                                                    style: TextStyle(fontSize: 12, color: Colors.black54),
+                                                  ),
+                                                ),
+                                              Flexible(
+                                                child: ListView.builder(
+                                                  shrinkWrap: true,
+                                                  itemCount: shown.length,
+                                                  itemBuilder: (_, idx) {
+                                                    final d = shown[idx];
+                                                    final isPr = HuhiPrinterService.isLikelyPrinterName(d.name);
+                                                    return ListTile(
+                                                      leading: Icon(
+                                                        isPr ? Icons.print : Icons.bluetooth,
+                                                        color: isPr ? const Color(0xFF16A34A) : null,
+                                                      ),
+                                                      title: Text(d.name.isNotEmpty ? d.name : 'Thiết bị Bluetooth'),
+                                                      subtitle: Text(d.macAdress),
+                                                      onTap: () {
+                                                        setS(() {
+                                                          prof.btMac = d.macAdress;
+                                                          prof.btName = d.name.isNotEmpty ? d.name : d.macAdress;
+                                                        });
+                                                        Navigator.pop(dCtx);
+                                                      },
+                                                    );
+                                                  },
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
                                   ),
                                 );
                               },

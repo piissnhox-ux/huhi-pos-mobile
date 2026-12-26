@@ -253,6 +253,27 @@ class HuhiPrinterService {
     return found;
   }
 
+  static bool isLikelyPrinterName(String name) {
+    final n = name.trim().toLowerCase();
+    if (n.isEmpty) return false;
+    const exclude = [
+      'airpods', 'earbuds', 'buds', 'headphone', 'headset', 'speaker',
+      'watch', 'mi band', 'amazfit', 'garmin', 'apple pencil', 'keyboard',
+      'mouse', 'trackpad', 'soundbar', 'car ', 'tesla', 'toyota', 'honda',
+      'jbl', 'marshall', 'bose', 'sony wh', 'sony wf', 'galaxy buds', 'tv',
+    ];
+    if (exclude.any((k) => n.contains(k))) return false;
+    const printerHints = [
+      'print', 'pos', 'xprinter', 'xp-', 'zywell', 'zy-', 'gprinter', 'gp-',
+      'epson', 'tm-', 'bixolon', 'sunmi', 'rongta', 'rpp', 'hprt', 'pt-',
+      'mtp', 'thermal', 'receipt', 'label', 'k80', 'k58', '58mm', '80mm',
+      'tsc', 'niimbot', 'phomemo', 'peripage', 'sprt', 'star ', 'citizen',
+      'sewoo', 'gainscha', 'godex', 'zjiang', 'zj-', 'hoin', 'munbyn',
+      'kpos', 'imin', 'may in', 'máy in', 'atpos', 'shoptida',
+    ];
+    return printerHints.any((k) => n.contains(k));
+  }
+
   Future<(List<BluetoothInfo>, String?)> listBluetoothPrinters() async {
     try {
       final granted = await PrintBluetoothThermal.isPermissionBluetoothGranted;
@@ -264,7 +285,13 @@ class HuhiPrinterService {
         return (<BluetoothInfo>[], 'Vui lòng bật Bluetooth trên điện thoại/iPad.');
       }
       final list = await PrintBluetoothThermal.pairedBluetooths;
-      return (list, null);
+      final sorted = [...list]..sort((a, b) {
+          final ap = isLikelyPrinterName(a.name) ? 0 : 1;
+          final bp = isLikelyPrinterName(b.name) ? 0 : 1;
+          if (ap != bp) return ap.compareTo(bp);
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
+      return (sorted, null);
     } catch (e) {
       return (<BluetoothInfo>[], 'Lỗi đọc danh sách Bluetooth: $e');
     }
