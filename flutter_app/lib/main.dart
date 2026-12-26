@@ -506,6 +506,8 @@ class _HomePageState extends State<HomePage> {
   final Set<String> _paidOrders = {};
   final Set<String> _seenBank = {};
   final Set<String> _dismissedBank = {};
+  final Set<String> _printedGrabIds = {};
+  String _channelFilter = 'all'; // all | non_grab | grab
   bool _firstOrders = true;
   bool _firstBank = true;
 
@@ -568,6 +570,7 @@ class _HomePageState extends State<HomePage> {
         _orderNotifOn = prefs.getBool('huhi_order_notif') ?? true;
         _bankNotifOn = prefs.getBool('huhi_bank_notif') ?? true;
         _geminiApiKey = prefs.getString('huhi_gemini_key') ?? '';
+        _printedGrabIds.addAll(prefs.getStringList('huhi_printed_grab_ids') ?? const []);
         final memStr = prefs.getString('huhi_smart_memory');
         if (memStr != null && memStr.isNotEmpty) {
           try {
@@ -766,6 +769,7 @@ class _HomePageState extends State<HomePage> {
     int paidAmount = 0;
     String? newTitle;
     String? newBody;
+    final grabAutoPrintQueue = <Map<String, dynamic>>[];
 
     for (final d in docs) {
       final data = {'id': d.id, ...d.data()};
@@ -782,9 +786,14 @@ class _HomePageState extends State<HomePage> {
       if (!_firstOrders && !_seenOrders.contains(d.id) && (status == 'new' || status == 'doing')) {
         ringNew = true;
         lastNewCode = data['orderCode']?.toString();
-        newTitle = 'Đơn mới #${data['orderCode']} · ${fmtVnd(data['totalAmount'] ?? 0)}';
+        final isGrabOrd = data['source'] == 'grab';
+        newTitle = '${isGrabOrd ? "Đơn Grab mới" : "Đơn mới"} #${data['orderCode']} · ${fmtVnd(data['totalAmount'] ?? 0)}';
         final items = (data['items'] as List? ?? []).map((i) => '${i['qty']}× ${i['name']}').join(', ');
         newBody = '${data['customerName'] ?? 'Khách'} · $items';
+        if (isGrabOrd && status == 'new' && !_printedGrabIds.contains(d.id)) {
+          _printedGrabIds.add(d.id);
+          grabAutoPrintQueue.add(data);
+        }
       } else if (!_firstOrders && _seenOrders.contains(d.id)) {
         final prevStatus = _orderStatuses[d.id];
         final prevSig = _orderSignatures[d.id];
@@ -830,6 +839,23 @@ class _HomePageState extends State<HomePage> {
       if (_orderNotifOn) _playAsset('doi-mon.wav');
     } else if (paidAmount > 0) {
       if (_bankNotifOn) _playMoneyReceived(paidAmount);
+    }
+    if (grabAutoPrintQueue.isNotEmpty) {
+      SharedPreferences.getInstance().then((sp) {
+        final keep = _printedGrabIds.length > 200
+            ? _printedGrabIds.skip(_printedGrabIds.length - 200).toList()
+            : _printedGrabIds.toList();
+        sp.setStringList('huhi_printed_grab_ids', keep);
+      });
+      final pSvc = HuhiPrinterService.instance;
+      for (final gOrd in grabAutoPrintQueue) {
+        if (pSvc.bill.isConfigured && pSvc.bill.autoPrintGrab) {
+          _printOrderBill(gOrd, silentOk: true);
+        }
+        if (pSvc.label.isConfigured && pSvc.label.autoPrintGrab) {
+          _printOrderLabels(gOrd, silentOk: true);
+        }
+      }
     }
   }
 
@@ -2138,9 +2164,93 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  bool _matchesChannel(Map<String, dynamic> o) {
+    final isGrab = o['source'] == 'grab';
+    if (_channelFilter == 'grab') return isGrab;
+    if (_channelFilter == 'non_grab') return !isGrab;
+    return true;
+  }
+
+  Widget _buildChannelSwitcher(bool isDark) {
+    final pendingGrab = _orders.where((o) => o['source'] == 'grab' && (o['status'] == 'new' || o['status'] == 'doing')).length;
+    final pendingOther = _orders.where((o) => o['source'] != 'grab' && (o['status'] == 'new' || o['status'] == 'doing')).length;
+    final pendingAll = pendingGrab + pendingOther;
+    final opts = [
+      ('all', 'Tất cả', pendingAll),
+      ('non_grab', 'Ngoài app', pendingOther),
+      ('grab', 'Grab', pendingGrab),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+      child: Row(
+        children: [
+          for (var i = 0; i < opts.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () => setState(() => _channelFilter = opts[i].$1),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.symmetric(vertical: 7),
+                      decoration: BoxDecoration(
+                        color: _channelFilter == opts[i].$1
+                            ? (opts[i].$1 == 'grab' ? const Color(0xFF00B14F) : const Color(0xFFD97706))
+                            : (isDark ? const Color(0xFFFFEBAF).withOpacity(0.08) : Colors.white.withOpacity(0.65)),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: _channelFilter == opts[i].$1
+                              ? Colors.white.withOpacity(0.65)
+                              : (isDark ? const Color(0xFFFDE047).withOpacity(0.18) : Colors.white.withOpacity(0.8)),
+                          width: 0.5,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        opts[i].$2,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                          color: _channelFilter == opts[i].$1 ? Colors.white : (isDark ? const Color(0xFFFDE68A) : const Color(0xFF3B2808)),
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (opts[i].$3 > 0)
+                    Positioned(
+                      top: -5,
+                      right: 2,
+                      child: IgnorePointer(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEF4444),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(color: Colors.white, width: 1),
+                          ),
+                          child: Text(
+                            '${opts[i].$3}',
+                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, height: 1.1),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildKdsTab(bool isDark) {
     final source = _kdsPeriod == 'today' ? _orders : _rangeOrders;
     final filtered = source.where((o) {
+      if (!_matchesChannel(o)) return false;
       if (_kdsSourceFilter != 'all' && (o['source'] ?? 'pos') != _kdsSourceFilter) return false;
       if (_kdsPayFilter == 'unpaid') return o['paymentStatus'] != 'paid' && o['status'] != 'cancelled';
       if (_kdsPayFilter == 'paid') return o['paymentStatus'] == 'paid' && o['status'] != 'cancelled';
@@ -2156,7 +2266,7 @@ class _HomePageState extends State<HomePage> {
       }
     }
 
-    final valid = source.where((o) => o['status'] != 'cancelled' && (_kdsSourceFilter == 'all' || (o['source'] ?? 'pos') == _kdsSourceFilter)).toList();
+    final valid = source.where((o) => _matchesChannel(o) && o['status'] != 'cancelled' && (_kdsSourceFilter == 'all' || (o['source'] ?? 'pos') == _kdsSourceFilter)).toList();
     final revSum = valid.fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
     final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
     final debtSum = revSum - paidSum;
@@ -2180,8 +2290,9 @@ class _HomePageState extends State<HomePage> {
 
     return Column(
       children: [
+        _buildChannelSwitcher(isDark),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -2363,8 +2474,11 @@ class _HomePageState extends State<HomePage> {
                   spacing: 4,
                   children: [
                     Chip(
-                      label: Text(isQr ? 'Khách QR' : 'Tại quầy', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
-                      backgroundColor: isQr ? const Color(0xFFDBEAFE) : const Color(0xFFF1F5F9),
+                      label: Text(
+                        o['source'] == 'grab' ? 'GrabFood' : (isQr ? 'Khách QR' : 'Tại quầy'),
+                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: o['source'] == 'grab' ? Colors.white : Colors.black87),
+                      ),
+                      backgroundColor: o['source'] == 'grab' ? const Color(0xFF00B14F) : (isQr ? const Color(0xFFDBEAFE) : const Color(0xFFF1F5F9)),
                       labelStyle: const TextStyle(color: Colors.black87),
                       visualDensity: VisualDensity.compact,
                     ),
@@ -2768,7 +2882,14 @@ class _HomePageState extends State<HomePage> {
                       ),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: const Text('Tự động in khi tạo đơn mới', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                        title: const Text('Tự động in khi có đơn Grab mới', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                        subtitle: const Text('Khuyên bật để in ngay khi đơn Grab đổ về', style: TextStyle(fontSize: 11)),
+                        value: prof.autoPrintGrab,
+                        onChanged: (v) => setS(() => prof.autoPrintGrab = v),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Tự động in đơn tạo tại quầy', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                         value: prof.autoPrint,
                         onChanged: (v) => setS(() => prof.autoPrint = v),
                       ),
@@ -2866,6 +2987,181 @@ class _HomePageState extends State<HomePage> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  void _openReceiptTemplateSheet() {
+    final svc = HuhiPrinterService.instance;
+    final tpl = svc.template;
+    final shopCtrl = TextEditingController(text: tpl.shopName);
+    final titleCtrl = TextEditingController(text: tpl.headerTitle);
+    final addrCtrl = TextEditingController(text: tpl.shopAddress);
+    final footerCtrl = TextEditingController(text: tpl.footerText);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => DraggableScrollableSheet(
+          initialChildSize: 0.88,
+          minChildSize: 0.5,
+          maxChildSize: 0.95,
+          expand: false,
+          builder: (_, scrollCtrl) => Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 10, 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.edit_document, color: Color(0xFFD97706)),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text('Chỉnh sửa mẫu in đơn (Bill)', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                      ),
+                      IconButton(onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    controller: scrollCtrl,
+                    padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Colors.black12),
+                        ),
+                        child: DefaultTextStyle(
+                          style: const TextStyle(color: Colors.black87, fontSize: 12, fontFamily: 'monospace'),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (shopCtrl.text.trim().isNotEmpty)
+                                Text(shopCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
+                              if (addrCtrl.text.trim().isNotEmpty)
+                                Text(addrCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
+                              if (titleCtrl.text.trim().isNotEmpty)
+                                Text(titleCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                              const Text('------------------------------', textAlign: TextAlign.center),
+                              if (tpl.showOrderMeta) const Text('Grab: #GF-128        26/12 09:45'),
+                              if (tpl.showCustomer) const Text('Khách: Khách GrabFood'),
+                              const Text('1x Đậu Hủ Bắc Thảo     25.000 đ'),
+                              if (tpl.showNoteAndMods) const Text('  + Hủ hì chiên (S)'),
+                              const Text('------------------------------', textAlign: TextAlign.center),
+                              const Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [Text('TỔNG CỘNG', style: TextStyle(fontWeight: FontWeight.w900)), Text('25.000 đ', style: TextStyle(fontWeight: FontWeight.w900))],
+                              ),
+                              if (tpl.showPaymentStatus)
+                                const Padding(
+                                  padding: EdgeInsets.only(top: 4),
+                                  child: Text('Nguồn: GrabFood (Đã thanh toán)', textAlign: TextAlign.center, style: TextStyle(fontSize: 11)),
+                                ),
+                              if (footerCtrl.text.trim().isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(footerCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      TextField(
+                        controller: shopCtrl,
+                        decoration: const InputDecoration(labelText: 'Tên quán (Header)'),
+                        onChanged: (_) => setS(() {}),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: titleCtrl,
+                        decoration: const InputDecoration(labelText: 'Tiêu đề phiếu'),
+                        onChanged: (_) => setS(() {}),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: addrCtrl,
+                        decoration: const InputDecoration(labelText: 'Địa chỉ / SĐT (để trống nếu không in)'),
+                        onChanged: (_) => setS(() {}),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: footerCtrl,
+                        decoration: const InputDecoration(labelText: 'Lời cảm ơn (Footer)'),
+                        onChanged: (_) => setS(() {}),
+                      ),
+                      const SizedBox(height: 12),
+                      const Text('Cỡ chữ trên Bill', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                      const SizedBox(height: 6),
+                      SegmentedButton<String>(
+                        segments: const [
+                          ButtonSegment(value: 'sm', label: Text('Nhỏ')),
+                          ButtonSegment(value: 'md', label: Text('Vừa')),
+                          ButtonSegment(value: 'lg', label: Text('Lớn')),
+                        ],
+                        selected: {tpl.fontScale},
+                        onSelectionChanged: (v) => setS(() => tpl.fontScale = v.first),
+                      ),
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Hiện mã đơn & ngày giờ'),
+                        value: tpl.showOrderMeta,
+                        onChanged: (v) => setS(() => tpl.showOrderMeta = v),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Hiện tên khách & vị trí/bàn'),
+                        value: tpl.showCustomer,
+                        onChanged: (v) => setS(() => tpl.showCustomer = v),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Hiện topping & ghi chú món'),
+                        value: tpl.showNoteAndMods,
+                        onChanged: (v) => setS(() => tpl.showNoteAndMods = v),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Hiện trạng thái thanh toán'),
+                        value: tpl.showPaymentStatus,
+                        onChanged: (v) => setS(() => tpl.showPaymentStatus = v),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: const Color(0xFFD97706), padding: const EdgeInsets.symmetric(vertical: 13)),
+                      onPressed: () async {
+                        tpl.shopName = shopCtrl.text.trim();
+                        tpl.headerTitle = titleCtrl.text.trim();
+                        tpl.shopAddress = addrCtrl.text.trim();
+                        tpl.footerText = footerCtrl.text.trim();
+                        await svc.save();
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Đã lưu mẫu in đơn!')));
+                        }
+                      },
+                      child: const Text('Lưu mẫu in đơn', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -4330,7 +4626,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _buildOverviewTab(bool isDark) {
     final list = _revPeriod == 'today' ? _orders : _revRangeOrders;
-    final valid = list.where((o) => o['status'] != 'cancelled').toList();
+    final valid = list.where((o) => _matchesChannel(o) && o['status'] != 'cancelled').toList();
     final total = valid.fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
     final paidSum = valid.where((o) => o['paymentStatus'] == 'paid').fold<int>(0, (s, o) => s + (o['totalAmount'] as num? ?? 0).toInt());
     final buckets = _buildOverviewBuckets(valid);
@@ -4348,8 +4644,9 @@ class _HomePageState extends State<HomePage> {
 
     return Column(
       children: [
+        _buildChannelSwitcher(isDark),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -5843,6 +6140,22 @@ class _HomePageState extends State<HomePage> {
             onTap: _openPrinterSettingsSheet,
           ),
         ),
+        const SizedBox(height: 10),
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: ListTile(
+            leading: const Icon(Icons.edit_document, color: Color(0xFFD97706)),
+            title: const Text('📝 Chỉnh sửa mẫu in đơn', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            subtitle: Text(
+              '${HuhiPrinterService.instance.template.shopName} · Cỡ chữ ${HuhiPrinterService.instance.template.fontScale.toUpperCase()}',
+              style: const TextStyle(fontSize: 12),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openReceiptTemplateSheet,
+          ),
+        ),
         if (_isAdmin) ...[
           const SizedBox(height: 10),
           Card(
@@ -5897,6 +6210,22 @@ class _HomePageState extends State<HomePage> {
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: _openPrinterSettingsSheet,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: ListTile(
+            leading: const Icon(Icons.edit_document, color: Color(0xFFD97706)),
+            title: const Text('📝 Chỉnh sửa mẫu in đơn', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            subtitle: Text(
+              '${HuhiPrinterService.instance.template.shopName} · Cỡ chữ ${HuhiPrinterService.instance.template.fontScale.toUpperCase()}',
+              style: const TextStyle(fontSize: 12),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openReceiptTemplateSheet,
           ),
         ),
         if (_isAdmin) ...[
@@ -5993,6 +6322,22 @@ class _HomePageState extends State<HomePage> {
             onTap: _openPrinterSettingsSheet,
           ),
         ),
+        const SizedBox(height: 10),
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: ListTile(
+            leading: const Icon(Icons.edit_document, color: Color(0xFFD97706)),
+            title: const Text('📝 Chỉnh sửa mẫu in đơn', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            subtitle: Text(
+              '${HuhiPrinterService.instance.template.shopName} · Cỡ chữ ${HuhiPrinterService.instance.template.fontScale.toUpperCase()}',
+              style: const TextStyle(fontSize: 12),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openReceiptTemplateSheet,
+          ),
+        ),
         if (_isAdmin) ...[
           const SizedBox(height: 10),
           Card(
@@ -6047,6 +6392,22 @@ class _HomePageState extends State<HomePage> {
             ),
             trailing: const Icon(Icons.chevron_right),
             onTap: _openPrinterSettingsSheet,
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          child: ListTile(
+            leading: const Icon(Icons.edit_document, color: Color(0xFFD97706)),
+            title: const Text('📝 Chỉnh sửa mẫu in đơn', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            subtitle: Text(
+              '${HuhiPrinterService.instance.template.shopName} · Cỡ chữ ${HuhiPrinterService.instance.template.fontScale.toUpperCase()}',
+              style: const TextStyle(fontSize: 12),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openReceiptTemplateSheet,
           ),
         ),
         if (_isAdmin) ...[

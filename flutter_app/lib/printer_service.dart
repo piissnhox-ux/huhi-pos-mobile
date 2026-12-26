@@ -16,7 +16,8 @@ class PrinterProfile {
   String btMac;
   String btName;
   String paperSize; // Bill: 'k80' | 'k58' ; Label: '50x30' | '40x30' | '50x40'
-  bool autoPrint;
+  bool autoPrint; // auto-print POS/QR orders
+  bool autoPrintGrab; // auto-print incoming Grab orders
 
   PrinterProfile({
     required this.enabled,
@@ -27,6 +28,7 @@ class PrinterProfile {
     required this.btName,
     required this.paperSize,
     required this.autoPrint,
+    this.autoPrintGrab = true,
   });
 
   bool get isConfigured =>
@@ -41,6 +43,7 @@ class PrinterProfile {
         'btName': btName,
         'paperSize': paperSize,
         'autoPrint': autoPrint,
+        'autoPrintGrab': autoPrintGrab,
       };
 
   factory PrinterProfile.fromJson(Map<String, dynamic> j, {required bool isLabel}) => PrinterProfile(
@@ -52,6 +55,55 @@ class PrinterProfile {
         btName: j['btName']?.toString() ?? '',
         paperSize: j['paperSize']?.toString() ?? (isLabel ? '50x30' : 'k80'),
         autoPrint: j['autoPrint'] == true,
+        autoPrintGrab: j['autoPrintGrab'] != false,
+      );
+}
+
+class ReceiptTemplate {
+  String shopName;
+  String headerTitle;
+  String shopAddress;
+  String footerText;
+  bool showOrderMeta;
+  bool showCustomer;
+  bool showNoteAndMods;
+  bool showPaymentStatus;
+  String fontScale; // 'sm' | 'md' | 'lg'
+
+  ReceiptTemplate({
+    this.shopName = 'HUHI · ĐẬU HỦ & ĐỒ UỐNG',
+    this.headerTitle = 'HÓA ĐƠN THANH TOÁN',
+    this.shopAddress = '',
+    this.footerText = 'Cảm ơn quý khách! Hẹn gặp lại!',
+    this.showOrderMeta = true,
+    this.showCustomer = true,
+    this.showNoteAndMods = true,
+    this.showPaymentStatus = true,
+    this.fontScale = 'md',
+  });
+
+  Map<String, dynamic> toJson() => {
+        'shopName': shopName,
+        'headerTitle': headerTitle,
+        'shopAddress': shopAddress,
+        'footerText': footerText,
+        'showOrderMeta': showOrderMeta,
+        'showCustomer': showCustomer,
+        'showNoteAndMods': showNoteAndMods,
+        'showPaymentStatus': showPaymentStatus,
+        'fontScale': fontScale,
+      };
+
+  factory ReceiptTemplate.fromJson(Map<String, dynamic> j) => ReceiptTemplate(
+        shopName: j['shopName']?.toString() ?? 'HUHI · ĐẬU HỦ & ĐỒ UỐNG',
+        headerTitle: j['headerTitle']?.toString() ?? 'HÓA ĐƠN THANH TOÁN',
+        shopAddress: j['shopAddress']?.toString() ?? '',
+        footerText: j['footerText']?.toString() ?? 'Cảm ơn quý khách! Hẹn gặp lại!',
+        showOrderMeta: j['showOrderMeta'] != false,
+        showCustomer: j['showCustomer'] != false,
+        showNoteAndMods: j['showNoteAndMods'] != false,
+        showPaymentStatus: j['showPaymentStatus'] != false,
+        fontScale: j['fontScale']?.toString() ?? 'md',
       );
 }
 
@@ -61,6 +113,9 @@ class HuhiPrinterService {
 
   static const _kBillKey = 'huhi_printer_bill_v1';
   static const _kLabelKey = 'huhi_printer_label_v1';
+  static const _kTplKey = 'huhi_receipt_tpl_v1';
+
+  ReceiptTemplate template = ReceiptTemplate();
 
   PrinterProfile bill = PrinterProfile(
     enabled: false,
@@ -100,12 +155,19 @@ class HuhiPrinterService {
         label = PrinterProfile.fromJson(Map<String, dynamic>.from(jsonDecode(lRaw) as Map), isLabel: true);
       } catch (_) {}
     }
+    final tRaw = sp.getString(_kTplKey);
+    if (tRaw != null && tRaw.isNotEmpty) {
+      try {
+        template = ReceiptTemplate.fromJson(Map<String, dynamic>.from(jsonDecode(tRaw) as Map));
+      } catch (_) {}
+    }
   }
 
   Future<void> save() async {
     final sp = await SharedPreferences.getInstance();
     await sp.setString(_kBillKey, jsonEncode(bill.toJson()));
     await sp.setString(_kLabelKey, jsonEncode(label.toJson()));
+    await sp.setString(_kTplKey, jsonEncode(template.toJson()));
   }
 
   Future<List<String>> scanLanPrinters({int port = 9100}) async {
@@ -334,12 +396,26 @@ class HuhiPrinterService {
       y += 10;
     }
 
-    // White background first (we'll draw on large rect after measuring or paint white behind)
+    final tpl = template;
+    final scaleMul = switch (tpl.fontScale) {
+      'sm' => 0.88,
+      'lg' => 1.14,
+      _ => 1.0,
+    };
+    double fs(double base) => base * scaleMul;
+
     // Paint a big white background first (up to 4000px, cropped at endHeight)
     canvas.drawRect(Rect.fromLTWH(0, 0, widthPx.toDouble(), 4000), Paint()..color = const Color(0xFFFFFFFF));
 
-    drawText('HUHI · ĐẬU HỦ & ĐỒ UỐNG', size: isSmall ? 24 : 30, weight: FontWeight.w900, align: TextAlign.center, bottomGap: 2);
-    drawText('HÓA ĐƠN THANH TOÁN', size: isSmall ? 18 : 22, weight: FontWeight.w700, align: TextAlign.center, bottomGap: 6);
+    if (tpl.shopName.trim().isNotEmpty) {
+      drawText(tpl.shopName.trim(), size: fs(isSmall ? 24 : 30), weight: FontWeight.w900, align: TextAlign.center, bottomGap: 2);
+    }
+    if (tpl.shopAddress.trim().isNotEmpty) {
+      drawText(tpl.shopAddress.trim(), size: fs(isSmall ? 15 : 18), weight: FontWeight.w500, align: TextAlign.center, bottomGap: 3);
+    }
+    if (tpl.headerTitle.trim().isNotEmpty) {
+      drawText(tpl.headerTitle.trim(), size: fs(isSmall ? 18 : 22), weight: FontWeight.w700, align: TextAlign.center, bottomGap: 6);
+    }
     drawDashed();
 
     final nowStr = DateFormat('dd/MM/yyyy HH:mm').format(DateTime.now());
@@ -347,18 +423,25 @@ class HuhiPrinterService {
     final tableName = (o['tableName'] ?? '').toString();
     final custName = (o['customerName'] ?? '').toString();
     final orderNote = (o['note'] ?? '').toString();
+    final isGrab = o['source'] == 'grab';
 
-    drawRow('Mã đơn: #$code', nowStr, size: isSmall ? 17 : 20, weight: FontWeight.w600);
-    if (tableName.isNotEmpty) {
-      drawText('Vị trí: #$tableName', size: isSmall ? 20 : 24, weight: FontWeight.w900);
+    if (tpl.showOrderMeta) {
+      drawRow('${isGrab ? "Grab" : "Mã"}: #$code', nowStr, size: fs(isSmall ? 17 : 20), weight: FontWeight.w600);
     }
-    if (custName.isNotEmpty) {
-      drawText('Khách: $custName', size: isSmall ? 18 : 21, weight: FontWeight.w700);
+    if (tpl.showCustomer) {
+      if (tableName.isNotEmpty) {
+        drawText('Vị trí: #$tableName', size: fs(isSmall ? 20 : 24), weight: FontWeight.w900);
+      }
+      if (custName.isNotEmpty) {
+        drawText('Khách: $custName', size: fs(isSmall ? 18 : 21), weight: FontWeight.w700);
+      }
     }
-    if (orderNote.isNotEmpty) {
-      drawText('Ghi chú: $orderNote', size: isSmall ? 17 : 20, weight: FontWeight.w600);
+    if (tpl.showNoteAndMods && orderNote.isNotEmpty) {
+      drawText('Ghi chú: $orderNote', size: fs(isSmall ? 17 : 20), weight: FontWeight.w600);
     }
-    drawDashed();
+    if (tpl.showOrderMeta || tpl.showCustomer || (tpl.showNoteAndMods && orderNote.isNotEmpty)) {
+      drawDashed();
+    }
 
     final items = (o['items'] as List? ?? []);
     for (final raw in items) {
@@ -366,15 +449,17 @@ class HuhiPrinterService {
       final name = it['name']?.toString() ?? '';
       final qty = (it['qty'] as num?)?.toInt() ?? 1;
       final price = (it['unitPrice'] as num?)?.toInt() ?? 0;
-      drawRow('${qty}x $name', _fmtVnd(price * qty), size: isSmall ? 19 : 23, weight: FontWeight.w700, bottomGap: 2);
-      final mods = (it['modifiers'] as List? ?? []);
-      if (mods.isNotEmpty) {
-        final modTxt = mods.map((m) => (m['qty'] ?? 1) > 1 ? '${m['qty']}x ${m['name']}' : '${m['name']}').join(', ');
-        drawText('  + $modTxt', size: isSmall ? 16 : 19, weight: FontWeight.w500, bottomGap: 2);
-      }
-      final iNote = (it['note'] ?? '').toString();
-      if (iNote.isNotEmpty) {
-        drawText('  * $iNote', size: isSmall ? 16 : 19, weight: FontWeight.w600, bottomGap: 2);
+      drawRow('${qty}x $name', _fmtVnd(price * qty), size: fs(isSmall ? 19 : 23), weight: FontWeight.w700, bottomGap: 2);
+      if (tpl.showNoteAndMods) {
+        final mods = (it['modifiers'] as List? ?? []);
+        if (mods.isNotEmpty) {
+          final modTxt = mods.map((m) => (m['qty'] ?? 1) > 1 ? '${m['qty']}x ${m['name']}' : '${m['name']}').join(', ');
+          drawText('  + $modTxt', size: fs(isSmall ? 16 : 19), weight: FontWeight.w500, bottomGap: 2);
+        }
+        final iNote = (it['note'] ?? '').toString();
+        if (iNote.isNotEmpty) {
+          drawText('  * $iNote', size: fs(isSmall ? 16 : 19), weight: FontWeight.w600, bottomGap: 2);
+        }
       }
       y += 4;
     }
@@ -383,15 +468,23 @@ class HuhiPrinterService {
     final ship = (o['shippingFee'] as num?)?.toInt() ?? 0;
     final disc = (o['discount'] as num?)?.toInt() ?? 0;
     final total = (o['totalAmount'] as num?)?.toInt() ?? 0;
-    if (ship > 0) drawRow('Phí ship', _fmtVnd(ship), size: isSmall ? 18 : 21, weight: FontWeight.w600);
-    if (disc > 0) drawRow('Giảm giá', '-${_fmtVnd(disc)}', size: isSmall ? 18 : 21, weight: FontWeight.w600);
-    drawRow('TỔNG CỘNG', _fmtVnd(total), size: isSmall ? 24 : 30, weight: FontWeight.w900, bottomGap: 6);
+    if (ship > 0) drawRow('Phí ship', _fmtVnd(ship), size: fs(isSmall ? 18 : 21), weight: FontWeight.w600);
+    if (disc > 0) drawRow('Giảm giá', '-${_fmtVnd(disc)}', size: fs(isSmall ? 18 : 21), weight: FontWeight.w600);
+    drawRow('TỔNG CỘNG', _fmtVnd(total), size: fs(isSmall ? 24 : 30), weight: FontWeight.w900, bottomGap: 6);
 
-    final paidText = o['paymentStatus'] == 'paid'
-        ? 'Trạng thái: Đã thanh toán'
-        : (o['paymentMethod'] == 'vietqr' ? 'Chuyển khoản · Chờ thanh toán' : 'Tiền mặt · Chờ thanh toán');
-    drawText(paidText, size: isSmall ? 17 : 20, weight: FontWeight.w600, align: TextAlign.center, bottomGap: 10);
-    drawText('Cảm ơn quý khách! Hẹn gặp lại!', size: isSmall ? 17 : 20, weight: FontWeight.w700, align: TextAlign.center, bottomGap: 28);
+    if (tpl.showPaymentStatus) {
+      final paidText = isGrab
+          ? 'Nguồn: GrabFood (Đã thanh toán)'
+          : (o['paymentStatus'] == 'paid'
+              ? 'Trạng thái: Đã thanh toán'
+              : (o['paymentMethod'] == 'vietqr' ? 'Chuyển khoản · Chờ thanh toán' : 'Tiền mặt · Chờ thanh toán'));
+      drawText(paidText, size: fs(isSmall ? 17 : 20), weight: FontWeight.w600, align: TextAlign.center, bottomGap: 10);
+    }
+    if (tpl.footerText.trim().isNotEmpty) {
+      drawText(tpl.footerText.trim(), size: fs(isSmall ? 17 : 20), weight: FontWeight.w700, align: TextAlign.center, bottomGap: 28);
+    } else {
+      y += 20;
+    }
 
     final heightPx = y.ceil().clamp(64, 3800);
     final pic = rec.endRecording();
