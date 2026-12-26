@@ -563,6 +563,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _loadNotifPrefs() async {
     await HuhiPrinterService.instance.load();
+    HuhiPrinterService.instance.startAutoReconnectLoop();
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!mounted) return;
@@ -3189,6 +3190,7 @@ class _HomePageState extends State<HomePage> {
                           svc.bill.lanIp = billIpCtrl.text.trim();
                           svc.label.lanIp = labelIpCtrl.text.trim();
                           await svc.save();
+                          svc.startAutoReconnectLoop();
                           if (mounted) setState(() {});
                           if (ctx.mounted) Navigator.pop(ctx);
                         },
@@ -3548,6 +3550,7 @@ class _HomePageState extends State<HomePage> {
                         onPressed: () async {
                           flushCtrlsToTpl();
                           await svc.save();
+                          svc.startAutoReconnectLoop();
                           if (mounted) setState(() {});
                           if (ctx.mounted) Navigator.pop(ctx);
                           if (mounted) {

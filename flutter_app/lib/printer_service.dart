@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -184,6 +185,45 @@ class HuhiPrinterService {
   );
 
   String? _connectedBtMac;
+  Timer? _btReconnectTimer;
+  bool _btReconnecting = false;
+
+  void startAutoReconnectLoop() {
+    _btReconnectTimer?.cancel();
+    ensureBluetoothConnected();
+    _btReconnectTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      ensureBluetoothConnected();
+    });
+  }
+
+  Future<bool> ensureBluetoothConnected({bool force = false}) async {
+    final target = (bill.enabled && bill.connType == 'bt' && bill.btMac.trim().isNotEmpty)
+        ? bill
+        : ((label.enabled && label.connType == 'bt' && label.btMac.trim().isNotEmpty) ? label : null);
+    if (target == null) return false;
+    final mac = target.btMac.trim();
+    if (_btReconnecting) return false;
+    _btReconnecting = true;
+    try {
+      final granted = await PrintBluetoothThermal.isPermissionBluetoothGranted;
+      if (!granted) return false;
+      final enabled = await PrintBluetoothThermal.bluetoothEnabled;
+      if (!enabled) return false;
+      final isConn = await PrintBluetoothThermal.connectionStatus;
+      if (isConn && _connectedBtMac == mac && !force) return true;
+      if (isConn && (_connectedBtMac != mac || force)) {
+        await PrintBluetoothThermal.disconnect;
+        await Future.delayed(const Duration(milliseconds: 250));
+      }
+      final ok = await PrintBluetoothThermal.connect(macPrinterAddress: mac);
+      if (ok) _connectedBtMac = mac;
+      return ok;
+    } catch (_) {
+      return false;
+    } finally {
+      _btReconnecting = false;
+    }
+  }
 
   Future<void> load() async {
     final sp = await SharedPreferences.getInstance();
@@ -325,7 +365,19 @@ class HuhiPrinterService {
           if (!ok) return 'Không kết nối được máy in Bluetooth ${p.btName.isNotEmpty ? p.btName : mac}.';
           _connectedBtMac = mac;
         }
-        final okWrite = await PrintBluetoothThermal.writeBytes(bytes);
+        var okWrite = await PrintBluetoothThermal.writeBytes(bytes);
+        if (!okWrite) {
+          // Stale connection after walking out of range: reconnect once and retry
+          try {
+            await PrintBluetoothThermal.disconnect;
+            await Future.delayed(const Duration(milliseconds: 300));
+            final reOk = await PrintBluetoothThermal.connect(macPrinterAddress: mac);
+            if (reOk) {
+              _connectedBtMac = mac;
+              okWrite = await PrintBluetoothThermal.writeBytes(bytes);
+            }
+          } catch (_) {}
+        }
         if (!okWrite) return 'Gửi dữ liệu in Bluetooth thất bại.';
         return null;
       } catch (e) {
