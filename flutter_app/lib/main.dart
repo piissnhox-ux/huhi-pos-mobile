@@ -148,8 +148,8 @@ class HuhiBepApp extends StatelessWidget {
       scaffoldBackgroundColor: isDark ? const Color(0xFF0B0906) : const Color(0xFFF7E6A8),
       cardTheme: CardThemeData(
         color: cardCol,
-        elevation: 10,
-        shadowColor: (isDark ? Colors.black : const Color(0xFF8C640F)).withOpacity(isDark ? 0.55 : 0.16),
+        elevation: 14,
+        shadowColor: (isDark ? Colors.black : const Color(0xFF7A5608)).withOpacity(isDark ? 0.65 : 0.28),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: borderCol, width: 0.5),
@@ -2272,21 +2272,27 @@ class _HomePageState extends State<HomePage> {
     return BoxDecoration(
       borderRadius: BorderRadius.circular(radius),
       gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
         colors: isDark
-            ? [const Color(0xFFFFEBAF).withOpacity(0.14), const Color(0xFF261E0F).withOpacity(0.62)]
-            : [Colors.white.withOpacity(0.76), const Color(0xFFFFFAEB).withOpacity(0.50)],
+            ? [const Color(0xFFFFEBAF).withOpacity(0.18), const Color(0xFF1F180B).withOpacity(0.70)]
+            : [Colors.white.withOpacity(0.86), const Color(0xFFFFF8DF).withOpacity(0.58)],
       ),
       border: Border.all(
-        color: isDark ? const Color(0xFFFDE047).withOpacity(0.24) : Colors.white.withOpacity(0.85),
-        width: 0.5,
+        color: isDark ? const Color(0xFFFDE047).withOpacity(0.28) : Colors.white.withOpacity(0.92),
+        width: 0.6,
       ),
       boxShadow: [
         BoxShadow(
-          color: (isDark ? Colors.black : const Color(0xFF8C640F)).withOpacity(isDark ? 0.48 : 0.16),
-          blurRadius: 18,
-          offset: const Offset(0, 7),
+          color: (isDark ? Colors.black : const Color(0xFF7A5608)).withOpacity(isDark ? 0.58 : 0.24),
+          blurRadius: 22,
+          spreadRadius: 0.5,
+          offset: const Offset(0, 10),
+        ),
+        BoxShadow(
+          color: (isDark ? Colors.black : const Color(0xFF7A5608)).withOpacity(isDark ? 0.30 : 0.10),
+          blurRadius: 6,
+          offset: const Offset(0, 2),
         ),
       ],
     );
@@ -5134,8 +5140,8 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         const SizedBox(height: 10),
-        Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        Container(
+          decoration: _bubblyDecoration(isDark, radius: 20),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
             child: Column(
@@ -6244,8 +6250,8 @@ class _HomePageState extends State<HomePage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 100),
       children: [
-        Card(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        Container(
+          decoration: _bubblyDecoration(isDark, radius: 20),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
