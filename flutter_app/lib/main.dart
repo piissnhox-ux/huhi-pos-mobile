@@ -3308,12 +3308,27 @@ class _HomePageState extends State<HomePage> {
                             onPressed: () async {
                               prof.lanIp = ipCtrl.text.trim();
                               await svc.save();
+                              if (!ctx.mounted) return;
+                              showDialog(
+                                context: ctx,
+                                barrierDismissible: false,
+                                builder: (_) => const AlertDialog(
+                                  content: Row(
+                                    children: [
+                                      SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
+                                      SizedBox(width: 14),
+                                      Expanded(child: Text('Đang tạo & gửi lệnh in tới máy in...')),
+                                    ],
+                                  ),
+                                ),
+                              );
                               String? err;
                               try {
                                 err = isLabel ? await svc.testPrintLabel() : await svc.testPrintBill();
                               } catch (e) {
                                 err = 'Lỗi ngoại lệ: $e';
                               }
+                              if (ctx.mounted) Navigator.of(ctx, rootNavigator: false).pop();
                               if (!ctx.mounted) return;
                               showDialog(
                                 context: ctx,

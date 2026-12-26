@@ -406,9 +406,10 @@ class HuhiPrinterService {
         if (!okWrite) {
           // Stale connection after walking out of range: reconnect once and retry
           try {
-            await PrintBluetoothThermal.disconnect;
+            await PrintBluetoothThermal.disconnect.timeout(const Duration(seconds: 2), onTimeout: () => true);
             await Future.delayed(const Duration(milliseconds: 300));
-            final reOk = await PrintBluetoothThermal.connect(macPrinterAddress: mac);
+            final reOk = await PrintBluetoothThermal.connect(macPrinterAddress: mac)
+                .timeout(const Duration(seconds: 8), onTimeout: () => false);
             if (reOk) {
               _connectedBtMac = mac;
               okWrite = await _writeBluetoothChunked(bytes);
@@ -1045,19 +1046,19 @@ class HuhiPrinterService {
   Future<bool> _writeBluetoothChunked(List<int> bytes) async {
     _lastBtErr = null;
     final candidates = _workingBtChunkSize != null
-        ? [_workingBtChunkSize!, ...const [120, 80, 48, 20].where((c) => c != _workingBtChunkSize)]
-        : const [120, 80, 48, 20];
+        ? [_workingBtChunkSize!, ...const [1500, 256].where((c) => c != _workingBtChunkSize)]
+        : const [1500, 256];
     for (final chunkSize in candidates) {
       var okAll = true;
       for (var i = 0; i < bytes.length; i += chunkSize) {
         final end = (i + chunkSize < bytes.length) ? i + chunkSize : bytes.length;
         final slice = bytes.sublist(i, end);
         var ok = await PrintBluetoothThermal.writeBytes(slice)
-            .timeout(const Duration(seconds: 8), onTimeout: () => false);
+            .timeout(const Duration(seconds: 12), onTimeout: () => false);
         if (!ok) {
-          await Future.delayed(const Duration(milliseconds: 80));
+          await Future.delayed(const Duration(milliseconds: 120));
           ok = await PrintBluetoothThermal.writeBytes(slice)
-              .timeout(const Duration(seconds: 8), onTimeout: () => false);
+              .timeout(const Duration(seconds: 12), onTimeout: () => false);
         }
         if (!ok) {
           _lastBtErr = 'chunk=$chunkSize @ $i/${bytes.length}';
@@ -1066,7 +1067,7 @@ class HuhiPrinterService {
           if (i > 0) return false;
           break;
         }
-        await Future.delayed(Duration(milliseconds: chunkSize <= 20 ? 12 : 16));
+        await Future.delayed(const Duration(milliseconds: 20));
       }
       if (okAll) {
         _workingBtChunkSize = chunkSize;
