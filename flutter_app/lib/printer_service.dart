@@ -428,10 +428,14 @@ class HuhiPrinterService {
   Future<String?> printReceipt(Map<String, dynamic> order, {bool force = false}) async {
     if (!bill.enabled && !force) return 'Máy in Bill đang tắt.';
     if (!bill.isConfigured) return 'Chưa cấu hình máy in Bill (IP LAN hoặc Bluetooth).';
-    final widthPx = bill.paperSize == 'k58' ? 384 : 576;
-    final raster = await _renderReceiptBitmap(order, widthPx);
-    final bytes = _encodeEscPosRaster(raster.$1, raster.$2, raster.$3);
-    return sendRawBytes(bill, bytes);
+    try {
+      final widthPx = bill.paperSize == 'k58' ? 384 : 576;
+      final raster = await _renderReceiptBitmap(order, widthPx);
+      final bytes = _encodeEscPosRaster(raster.$1, raster.$2, raster.$3);
+      return await sendRawBytes(bill, bytes);
+    } catch (e) {
+      return 'Lỗi tạo/in bill: $e';
+    }
   }
 
   Future<String?> printCupLabels(Map<String, dynamic> order, {bool force = false}) async {
@@ -890,20 +894,22 @@ class HuhiPrinterService {
 
   Future<ui.Image?> _fetchVietQrImage(int amount, String code) async {
     try {
-      final uri = Uri.parse(
-        'https://img.vietqr.io/image/MB-9917653391-qr_only.png?amount=$amount&addInfo=${Uri.encodeComponent(code)}&accountName=HO%20KINH%20DOANH%20HUHI',
-      );
-      final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
-      final req = await client.getUrl(uri);
-      final resp = await req.close().timeout(const Duration(seconds: 4));
-      if (resp.statusCode != 200) return null;
-      final builder = BytesBuilder();
-      await for (final chunk in resp) {
-        builder.add(chunk);
-      }
-      final codec = await ui.instantiateImageCodec(builder.toBytes());
-      final frame = await codec.getNextFrame();
-      return frame.image;
+      return await (() async {
+        final uri = Uri.parse(
+          'https://img.vietqr.io/image/MB-9917653391-qr_only.png?amount=$amount&addInfo=${Uri.encodeComponent(code)}&accountName=HO%20KINH%20DOANH%20HUHI',
+        );
+        final client = HttpClient()..connectionTimeout = const Duration(seconds: 3);
+        final req = await client.getUrl(uri);
+        final resp = await req.close().timeout(const Duration(seconds: 4));
+        if (resp.statusCode != 200) return null;
+        final builder = BytesBuilder();
+        await for (final chunk in resp) {
+          builder.add(chunk);
+        }
+        final codec = await ui.instantiateImageCodec(builder.toBytes());
+        final frame = await codec.getNextFrame();
+        return frame.image;
+      })().timeout(const Duration(seconds: 5), onTimeout: () => null);
     } catch (_) {
       return null;
     }
@@ -992,13 +998,14 @@ class HuhiPrinterService {
   Future<bool> _writeBluetoothChunked(List<int> bytes) async {
     const chunkSize = 180;
     if (bytes.length <= chunkSize) {
-      return PrintBluetoothThermal.writeBytes(bytes);
+      return PrintBluetoothThermal.writeBytes(bytes).timeout(const Duration(seconds: 8), onTimeout: () => false);
     }
     for (var i = 0; i < bytes.length; i += chunkSize) {
       final end = (i + chunkSize < bytes.length) ? i + chunkSize : bytes.length;
-      final ok = await PrintBluetoothThermal.writeBytes(bytes.sublist(i, end));
+      final ok = await PrintBluetoothThermal.writeBytes(bytes.sublist(i, end))
+          .timeout(const Duration(seconds: 8), onTimeout: () => false);
       if (!ok) return false;
-      await Future.delayed(const Duration(milliseconds: 14));
+      await Future.delayed(const Duration(milliseconds: 12));
     }
     return true;
   }
@@ -1008,7 +1015,7 @@ class HuhiPrinterService {
     final wb = (w + 7) ~/ 8;
     final out = BytesBuilder();
     out.add([0x1B, 0x40]); // ESC @ init
-    const bandRows = 128;
+    const bandRows = 24;
     for (var y0 = 0; y0 < h; y0 += bandRows) {
       final bandH = (y0 + bandRows <= h) ? bandRows : (h - y0);
       out.add([0x1D, 0x76, 0x30, 0x00, wb & 0xFF, (wb >> 8) & 0xFF, bandH & 0xFF, (bandH >> 8) & 0xFF]);

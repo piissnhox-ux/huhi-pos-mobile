@@ -3288,7 +3288,12 @@ class _HomePageState extends State<HomePage> {
                             onPressed: () async {
                               prof.lanIp = ipCtrl.text.trim();
                               await svc.save();
-                              final err = isLabel ? await svc.testPrintLabel() : await svc.testPrintBill();
+                              String? err;
+                              try {
+                                err = isLabel ? await svc.testPrintLabel() : await svc.testPrintBill();
+                              } catch (e) {
+                                err = 'Lỗi ngoại lệ: $e';
+                              }
                               if (!ctx.mounted) return;
                               showDialog(
                                 context: ctx,
