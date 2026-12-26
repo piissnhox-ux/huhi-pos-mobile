@@ -3096,7 +3096,15 @@ class _HomePageState extends State<HomePage> {
                                     padding: const EdgeInsets.only(top: 2, bottom: 2),
                                     child: Align(
                                       alignment: Alignment.centerLeft,
-                                      child: Image.asset('assets/grabfood-logo.jpg', height: 24, fit: BoxFit.contain),
+                                      child: ColorFiltered(
+                                        colorFilter: const ColorFilter.matrix([
+                                          0.598, 1.174, 0.228, 0, -255,
+                                          0.598, 1.174, 0.228, 0, -255,
+                                          0.598, 1.174, 0.228, 0, -255,
+                                          0, 0, 0, 1, 0,
+                                        ]),
+                                        child: Image.asset('assets/grabfood-logo.jpg', height: 34, fit: BoxFit.contain),
+                                      ),
                                     ),
                                   )
                                 else if (shopCtrl.text.trim().isNotEmpty)

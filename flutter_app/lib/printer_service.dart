@@ -530,13 +530,19 @@ class HuhiPrinterService {
     if (isGrab) {
       final logoImg = await _loadAssetImage('assets/grabfood-logo.jpg');
       if (logoImg != null) {
-        final targetW = isSmall ? 185.0 : 240.0;
+        final targetW = isSmall ? 260.0 : 340.0;
         final targetH = targetW * (logoImg.height / logoImg.width);
         canvas.drawImageRect(
           logoImg,
           Rect.fromLTWH(0, 0, logoImg.width.toDouble(), logoImg.height.toDouble()),
           Rect.fromLTWH(pad, y, targetW, targetH),
-          Paint(),
+          Paint()
+            ..colorFilter = const ColorFilter.matrix([
+              0.598, 1.174, 0.228, 0, -255,
+              0.598, 1.174, 0.228, 0, -255,
+              0.598, 1.174, 0.228, 0, -255,
+              0, 0, 0, 1, 0,
+            ]),
         );
         y += targetH + 2;
       } else {
