@@ -3089,7 +3089,19 @@ class _HomePageState extends State<HomePage> {
                                   Text(titleCtrl.text.trim(), textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
                                 const Text('------------------------------', textAlign: TextAlign.center),
                                 if (tpl.showOrderMeta)
-                                  Text(editChannel == 'grab' ? 'Grab: #GF-676        26/12 09:45' : 'Mã: #DH488           26/12 09:45'),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        editChannel == 'grab' ? 'Grab: #GF-676' : 'Mã: #DH488',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: switch (tpl.codeScale) { 'sm' => 11, 'lg' => 16, 'xl' => 19, _ => 12.5 },
+                                        ),
+                                      ),
+                                      const Text('26/12 09:45', style: TextStyle(fontSize: 11)),
+                                    ],
+                                  ),
                                 if (tpl.showCustomer)
                                   Text(editChannel == 'grab' ? 'Khách: Đức Duy (0385250888)' : 'Vị trí: #Bàn 3 · Khách lẻ'),
                                 const Text('1x Đậu Hủ Bắc Thảo     25.000 đ'),
@@ -3151,6 +3163,19 @@ class _HomePageState extends State<HomePage> {
                           ],
                           selected: {tpl.fontScale},
                           onSelectionChanged: (v) => setS(() => tpl.fontScale = v.first),
+                        ),
+                        const SizedBox(height: 10),
+                        const Text('Kích thước mã đơn (#GF / #DH)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                        const SizedBox(height: 6),
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(value: 'sm', label: Text('Nhỏ')),
+                            ButtonSegment(value: 'md', label: Text('Vừa')),
+                            ButtonSegment(value: 'lg', label: Text('Lớn')),
+                            ButtonSegment(value: 'xl', label: Text('Rất lớn')),
+                          ],
+                          selected: {tpl.codeScale},
+                          onSelectionChanged: (v) => setS(() => tpl.codeScale = v.first),
                         ),
                         const SizedBox(height: 8),
                         SwitchListTile(

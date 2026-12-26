@@ -69,6 +69,7 @@ class ReceiptTemplate {
   bool showNoteAndMods;
   bool showPaymentStatus;
   String fontScale; // 'sm' | 'md' | 'lg'
+  String codeScale; // 'sm' | 'md' | 'lg' | 'xl'
 
   ReceiptTemplate({
     this.shopName = 'HUHI · ĐẬU HỦ & ĐỒ UỐNG',
@@ -80,6 +81,7 @@ class ReceiptTemplate {
     this.showNoteAndMods = true,
     this.showPaymentStatus = true,
     this.fontScale = 'md',
+    this.codeScale = 'md',
   });
 
   Map<String, dynamic> toJson() => {
@@ -92,6 +94,7 @@ class ReceiptTemplate {
         'showNoteAndMods': showNoteAndMods,
         'showPaymentStatus': showPaymentStatus,
         'fontScale': fontScale,
+        'codeScale': codeScale,
       };
 
   factory ReceiptTemplate.fromJson(Map<String, dynamic> j) => ReceiptTemplate(
@@ -104,6 +107,7 @@ class ReceiptTemplate {
         showNoteAndMods: j['showNoteAndMods'] != false,
         showPaymentStatus: j['showPaymentStatus'] != false,
         fontScale: j['fontScale']?.toString() ?? 'md',
+        codeScale: j['codeScale']?.toString() ?? 'md',
       );
 }
 
@@ -438,7 +442,13 @@ class HuhiPrinterService {
     final isGrab = o['source'] == 'grab';
 
     if (tpl.showOrderMeta) {
-      drawRow('${isGrab ? "Grab" : "Mã"}: #$code', nowStr, size: fs(isSmall ? 17 : 20), weight: FontWeight.w600);
+      final codeSize = switch (tpl.codeScale) {
+        'sm' => fs(isSmall ? 16 : 19),
+        'lg' => fs(isSmall ? 24 : 28),
+        'xl' => fs(isSmall ? 29 : 34),
+        _ => fs(isSmall ? 18 : 21),
+      };
+      drawRow('${isGrab ? "Grab" : "Mã"}: #$code', nowStr, size: codeSize, weight: FontWeight.w900);
     }
     if (tpl.showCustomer) {
       if (tableName.isNotEmpty) {
