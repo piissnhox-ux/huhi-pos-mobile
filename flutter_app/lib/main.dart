@@ -2596,8 +2596,10 @@ class _HomePageState extends State<HomePage> {
     final canEdit = status != 'cancelled' && (!isPaid || status == 'new' || status == 'doing');
     final shipFee = (o['shippingFee'] as num? ?? 0).toInt();
     final disc = (o['discount'] as num? ?? 0).toInt();
-    final isFocused = _focusedOrderCode != null && (o['orderCode']?.toString() ?? '') == _focusedOrderCode;
-    final focusKind = _focusedOrderType ?? (status == 'cancelled' ? 'cancel' : 'new');
+    final isGrabPreparing = (o['source'] == 'grab') && (status == 'new' || status == 'doing');
+    final isCodeFocused = _focusedOrderCode != null && (o['orderCode']?.toString() ?? '') == _focusedOrderCode;
+    final isFocused = isCodeFocused || isGrabPreparing;
+    final focusKind = isCodeFocused ? (_focusedOrderType ?? (status == 'cancelled' ? 'cancel' : 'new')) : 'new';
     final Color focusBorder = focusKind == 'cancel'
         ? const Color(0xFFF87171)
         : (focusKind == 'edit' ? const Color(0xFFFBBF24) : const Color(0xFF4ADE80));
